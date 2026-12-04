@@ -65,6 +65,7 @@ docs/spec-arch/
 4. **不许编**：反推的节点/边要能回指 `evidence/evidence.md` 的 `file:line`；正推的补充进 `spec.json.assumptions`；指不到也没确认的画虚线 `-.->` 并标"推断"。
 5. **图与文档同名同物**：图里的组件名、状态名必须和 `architecture.md` 完全一致。
 6. **不许说"应该能跑"**：交付前必须 `validate` 无 FAIL、`serve` 起得来、四个 `?class=` 链接实际抓过一遍（`selftest.mjs` 就是干这个的）。
+7. **接口与表要能回指**：图里写了 `%% @bind` 的接口，必须在 `evidence/evidence.json` 的路由里、或 `architecture.md` 的接口契约里找得到；找不到就是编造，`validate` 会警告。
 
 ## 5. 快速开始
 
@@ -140,6 +141,16 @@ node "$S/scripts/selftest.mjs"
 | `/` | 索引：产品 → 功能，标出缺哪件 |
 
 **图例与交互**：每张图下方自动生成图例，只列这张图里真实出现的形状（胶囊=入口/出口、菱形=判定、矩形=处理、实线=有证据、虚线=推断、`[*]`=状态图初/终态、note=约束说明）。默认静态，纯 SVG，可直接截图、可「下载 SVG」；点右上「交互模式」后，点图例只高亮这一类形状、其余压暗，点图中节点则反指回对应图例，再点一次还原。导出 SVG 时会剥掉高亮态，不污染文件。
+
+**接口抽屉**：交互模式下点图例或节点，右侧滑出抽屉，按节点列出它背后调用的**接口、数据库表、技术栈**；底部再列本功能的完整接口清单（来自 `evidence/`，带 `file:line`）。数据只认图里的绑定注释，不靠猜：
+
+```mermaid
+%% @bind <节点id> api="POST /api/orders" table="orders" stack="Express 4 + MySQL"
+```
+
+- `api` / `table` / `stack` 可以重复写多个，同一节点也可以拆成多行 `@bind`
+- 没写绑定的节点在抽屉里明确标「未登记」，并给出该节点该写什么，不留白、不臆造
+- 状态图用状态 id（`Pending`），流程图用节点 id（`B`、`C1`）；产品级图绑到功能粒度即可
 
 `<rel>` 的写法：独立功能就是 slug；产品下的功能用 `&feature=<feature>&parent=<product>`，或直接用 `&feature=<product>/features/<feature>`。
 

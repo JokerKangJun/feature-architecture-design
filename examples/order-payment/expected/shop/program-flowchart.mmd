@@ -23,3 +23,11 @@ flowchart TD
   L --> M{"退款通道可用?"}
   M -- 否 --> M1["回滚到退款前状态<br/>提示稍后重试"] --> Z5([结束：退款待处理])
   M -- 是 --> N([结束：已退款])
+
+%% @bind B api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind F api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind G api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind I api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind L api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind D2 api="POST /api/orders/:id/cancel" api="定时任务 closeExpired" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind E3 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
