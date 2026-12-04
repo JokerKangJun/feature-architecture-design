@@ -1,0 +1,11 @@
+# 产物与本地渲染输出
+docs/spec-arch/
+
+# 服务账本（端口、pid、本机路径），每次运行都会变
+.cache/
+ports/
+
+# 依赖与系统垃圾
+node_modules/
+.DS_Store
+*.log

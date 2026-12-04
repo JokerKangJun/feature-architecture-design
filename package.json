@@ -1,0 +1,37 @@
+{
+  "name": "feature-architecture-design",
+  "version": "0.1.0",
+  "description": "Agent skill: turn a feature or a product into four artifacts — program flowchart, state machine, architecture doc, user flow — forward from a description, or reverse from code and tests.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "fad-serve": "./scripts/serve.mjs",
+    "fad-validate": "./scripts/validate.mjs",
+    "fad-scaffold": "./scripts/scaffold.mjs",
+    "fad-extract": "./scripts/extract.mjs"
+  },
+  "scripts": {
+    "selftest": "node scripts/selftest.mjs",
+    "serve": "node scripts/serve.mjs --dir examples/order-payment/expected",
+    "validate:example": "node scripts/validate.mjs --dir examples/order-payment/expected/shop"
+  },
+  "files": [
+    "SKILL.md",
+    "scripts/",
+    "references/",
+    "templates/",
+    "assets/",
+    "examples/"
+  ],
+  "keywords": [
+    "agent-skill",
+    "architecture",
+    "flowchart",
+    "state-machine",
+    "mermaid",
+    "documentation"
+  ]
+}
