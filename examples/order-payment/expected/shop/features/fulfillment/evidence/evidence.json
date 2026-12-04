@@ -1,0 +1,486 @@
+{
+  "root": "examples/order-payment",
+  "generatedAt": "2026-12-04T12:32:55.892Z",
+  "stats": {
+    "files": 5,
+    "bytes": 19536,
+    "languages": {
+      ".mjs": 5
+    },
+    "skipped": 0
+  },
+  "entrypoints": [
+    {
+      "path": "node src/server.mjs",
+      "note": "npm run start"
+    },
+    {
+      "path": "node --test test/*.test.mjs",
+      "note": "npm run test"
+    }
+  ],
+  "routes": [
+    {
+      "path": "/api/orders",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 51
+    },
+    {
+      "path": "/api/orders/:id",
+      "method": "GET",
+      "file": "src/app.mjs",
+      "line": 57
+    },
+    {
+      "path": "/api/orders/:id/pay",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 61
+    },
+    {
+      "path": "/api/orders/:id/ship",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 67
+    },
+    {
+      "path": "/api/orders/:id/confirm",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 73
+    },
+    {
+      "path": "/api/orders/:id/refund",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 78
+    },
+    {
+      "path": "/api/orders/:id/cancel",
+      "method": "POST",
+      "file": "src/app.mjs",
+      "line": 84
+    }
+  ],
+  "stateEnums": [
+    {
+      "name": "ORDER_STATUS",
+      "members": [
+        "PENDING_PAYMENT",
+        "PAID",
+        "SHIPPED",
+        "COMPLETED",
+        "CLOSED",
+        "REFUNDING",
+        "REFUNDED"
+      ],
+      "file": "src/order-status.mjs",
+      "line": 5
+    }
+  ],
+  "stateCandidates": [
+    "PENDING_PAYMENT",
+    "PAID",
+    "SHIPPED",
+    "COMPLETED",
+    "CLOSED",
+    "REFUNDING",
+    "REFUNDED"
+  ],
+  "transitions": [
+    {
+      "expr": "order.status = ORDER_STATUS.CLOSED",
+      "target": "CLOSED",
+      "file": "src/order-service.mjs",
+      "line": 79
+    },
+    {
+      "expr": "order.status = ORDER_STATUS.PAID",
+      "target": "PAID",
+      "file": "src/order-service.mjs",
+      "line": 136
+    },
+    {
+      "expr": "order.status = ORDER_STATUS.SHIPPED",
+      "target": "SHIPPED",
+      "file": "src/order-service.mjs",
+      "line": 166
+    },
+    {
+      "expr": "order.status = ORDER_STATUS.COMPLETED",
+      "target": "COMPLETED",
+      "file": "src/order-service.mjs",
+      "line": 176
+    },
+    {
+      "expr": "order.status = ORDER_STATUS.REFUNDING",
+      "target": "REFUNDING",
+      "file": "src/order-service.mjs",
+      "line": 188
+    },
+    {
+      "expr": "order.status = ORDER_STATUS.REFUNDED",
+      "target": "REFUNDED",
+      "file": "src/order-service.mjs",
+      "line": 191
+    },
+    {
+      "expr": "order.status = previous",
+      "target": "previous",
+      "file": "src/order-service.mjs",
+      "line": 197
+    }
+  ],
+  "statusLiterals": [],
+  "handlers": [
+    {
+      "name": "sendJSON",
+      "file": "src/app.mjs",
+      "line": 3
+    },
+    {
+      "name": "readJSON",
+      "file": "src/app.mjs",
+      "line": 9
+    },
+    {
+      "name": "createApp",
+      "file": "src/app.mjs",
+      "line": 21
+    },
+    {
+      "name": "match",
+      "file": "src/app.mjs",
+      "line": 33
+    },
+    {
+      "name": "buildApp",
+      "file": "src/app.mjs",
+      "line": 48
+    },
+    {
+      "name": "add",
+      "file": "src/app.mjs",
+      "line": 23
+    },
+    {
+      "name": "createOrderService",
+      "file": "src/order-service.mjs",
+      "line": 52
+    },
+    {
+      "name": "mustGet",
+      "file": "src/order-service.mjs",
+      "line": 64
+    },
+    {
+      "name": "assertTransition",
+      "file": "src/order-service.mjs",
+      "line": 70
+    },
+    {
+      "name": "close",
+      "file": "src/order-service.mjs",
+      "line": 77
+    },
+    {
+      "name": "create",
+      "file": "src/order-service.mjs",
+      "line": 87
+    },
+    {
+      "name": "pay",
+      "file": "src/order-service.mjs",
+      "line": 116
+    },
+    {
+      "name": "closeExpired",
+      "file": "src/order-service.mjs",
+      "line": 152
+    },
+    {
+      "name": "ship",
+      "file": "src/order-service.mjs",
+      "line": 162
+    },
+    {
+      "name": "confirm",
+      "file": "src/order-service.mjs",
+      "line": 173
+    },
+    {
+      "name": "refund",
+      "file": "src/order-service.mjs",
+      "line": 183
+    },
+    {
+      "name": "cancel",
+      "file": "src/order-service.mjs",
+      "line": 202
+    },
+    {
+      "name": "get",
+      "file": "src/order-service.mjs",
+      "line": 210
+    },
+    {
+      "name": "createMemoryRepo",
+      "file": "src/order-service.mjs",
+      "line": 218
+    },
+    {
+      "name": "createMemoryStock",
+      "file": "src/order-service.mjs",
+      "line": 223
+    },
+    {
+      "name": "createFakeGateway",
+      "file": "src/order-service.mjs",
+      "line": 242
+    },
+    {
+      "name": "canTransition",
+      "file": "src/order-status.mjs",
+      "line": 31
+    },
+    {
+      "name": "setup",
+      "file": "test/order.test.mjs",
+      "line": 19
+    },
+    {
+      "name": "clock",
+      "file": "test/order.test.mjs",
+      "line": 21
+    },
+    {
+      "name": "advance",
+      "file": "test/order.test.mjs",
+      "line": 22
+    }
+  ],
+  "tests": [
+    {
+      "name": "创建订单：参数非法直接拒绝",
+      "file": "test/order.test.mjs",
+      "line": 43
+    },
+    {
+      "name": "创建订单：库存不足返回冲突",
+      "file": "test/order.test.mjs",
+      "line": 50
+    },
+    {
+      "name": "创建订单：成功后进入待支付并占用库存",
+      "file": "test/order.test.mjs",
+      "line": 55
+    },
+    {
+      "name": "支付：成功后进入已支付并记录交易号",
+      "file": "test/order.test.mjs",
+      "line": 63
+    },
+    {
+      "name": "支付：同一幂等键重复提交只扣一次款",
+      "file": "test/order.test.mjs",
+      "line": 73
+    },
+    {
+      "name": "支付：缺少幂等键被拒绝",
+      "file": "test/order.test.mjs",
+      "line": 82
+    },
+    {
+      "name": "支付：网关连续失败达到上限后关单并释放库存",
+      "file": "test/order.test.mjs",
+      "line": 88
+    },
+    {
+      "name": "超时关单：超过 30 分钟的待支付单被关闭并释放库存",
+      "file": "test/order.test.mjs",
+      "line": 102
+    },
+    {
+      "name": "支付：订单已超时后再支付被拒绝",
+      "file": "test/order.test.mjs",
+      "line": 112
+    },
+    {
+      "name": "发货：待支付订单不允许发货",
+      "file": "test/order.test.mjs",
+      "line": 119
+    },
+    {
+      "name": "履约：发货后签收进入已完成",
+      "file": "test/order.test.mjs",
+      "line": 125
+    },
+    {
+      "name": "退款：已支付订单退款成功后进入已退款",
+      "file": "test/order.test.mjs",
+      "line": 135
+    },
+    {
+      "name": "退款：网关失败回滚到退款前状态",
+      "file": "test/order.test.mjs",
+      "line": 144
+    },
+    {
+      "name": "取消：只有待支付订单能取消",
+      "file": "test/order.test.mjs",
+      "line": 152
+    },
+    {
+      "name": "接口契约：订单路由已全部挂载",
+      "file": "test/order.test.mjs",
+      "line": 164
+    }
+  ],
+  "comments": [
+    {
+      "text": "挂载订单相关接口。失败一律走统一错误映射，用户可见文案在 message 里。",
+      "file": "src/app.mjs",
+      "line": 46
+    },
+    {
+      "text": "订单服务：创建、支付、超时关单、发货、签收、退款、取消。",
+      "file": "src/order-service.mjs",
+      "line": 49
+    },
+    {
+      "text": "依赖注入 repo / stock / gateway / clock，便于单测覆盖超时与网关故障。",
+      "file": "src/order-service.mjs",
+      "line": 50
+    },
+    {
+      "text": "* 关闭待支付订单并释放库存；非待支付状态不动 */",
+      "file": "src/order-service.mjs",
+      "line": 76
+    },
+    {
+      "text": "支付。同一个幂等键重复提交只扣一次款，直接返回首次结果。",
+      "file": "src/order-service.mjs",
+      "line": 113
+    },
+    {
+      "text": "网关失败累计到 maxPayAttempts 次时关闭订单并释放库存。",
+      "file": "src/order-service.mjs",
+      "line": 114
+    },
+    {
+      "text": "* 退款：先进入退款中，网关成功才落已退款；网关失败回到退款前状态 */",
+      "file": "src/order-service.mjs",
+      "line": 182
+    },
+    {
+      "text": "* 内存仓储，示例用；真实项目换成数据库并保证状态写入的原子性 */",
+      "file": "src/order-service.mjs",
+      "line": 217
+    },
+    {
+      "text": "* 假支付网关，可设定前 N 次失败，用于覆盖降级分支 */",
+      "file": "src/order-service.mjs",
+      "line": 241
+    },
+    {
+      "text": "订单状态定义。",
+      "file": "src/order-status.mjs",
+      "line": 2
+    },
+    {
+      "text": "状态是能阻断或放行后续操作的里程碑，不是每个字段的变化。",
+      "file": "src/order-status.mjs",
+      "line": 3
+    },
+    {
+      "text": "允许的状态流转。表里没有的组合一律拒绝（非法迁移）。",
+      "file": "src/order-status.mjs",
+      "line": 16
+    },
+    {
+      "text": "退款失败允许从 REFUNDING 回到原状态，见 order-service 的补偿逻辑。",
+      "file": "src/order-status.mjs",
+      "line": 17
+    }
+  ],
+  "featureHints": [
+    {
+      "hint": "orders",
+      "count": 7,
+      "samples": [
+        "POST /api/orders @ src/app.mjs:51",
+        "GET /api/orders/:id @ src/app.mjs:57",
+        "POST /api/orders/:id/pay @ src/app.mjs:61",
+        "POST /api/orders/:id/ship @ src/app.mjs:67"
+      ]
+    },
+    {
+      "hint": "支付",
+      "count": 5,
+      "samples": [
+        "支付：成功后进入已支付并记录交易号 @ test/order.test.mjs:63",
+        "支付：同一幂等键重复提交只扣一次款 @ test/order.test.mjs:73",
+        "支付：缺少幂等键被拒绝 @ test/order.test.mjs:82",
+        "支付：网关连续失败达到上限后关单并释放库存 @ test/order.test.mjs:88"
+      ]
+    },
+    {
+      "hint": "创建订单",
+      "count": 3,
+      "samples": [
+        "创建订单：参数非法直接拒绝 @ test/order.test.mjs:43",
+        "创建订单：库存不足返回冲突 @ test/order.test.mjs:50",
+        "创建订单：成功后进入待支付并占用库存 @ test/order.test.mjs:55"
+      ]
+    },
+    {
+      "hint": "退款",
+      "count": 2,
+      "samples": [
+        "退款：已支付订单退款成功后进入已退款 @ test/order.test.mjs:135",
+        "退款：网关失败回滚到退款前状态 @ test/order.test.mjs:144"
+      ]
+    },
+    {
+      "hint": "超时关单",
+      "count": 1,
+      "samples": [
+        "超时关单：超过 30 分钟的待支付单被关闭并释放库存 @ test/order.test.mjs:102"
+      ]
+    },
+    {
+      "hint": "发货",
+      "count": 1,
+      "samples": [
+        "发货：待支付订单不允许发货 @ test/order.test.mjs:119"
+      ]
+    },
+    {
+      "hint": "履约",
+      "count": 1,
+      "samples": [
+        "履约：发货后签收进入已完成 @ test/order.test.mjs:125"
+      ]
+    },
+    {
+      "hint": "取消",
+      "count": 1,
+      "samples": [
+        "取消：只有待支付订单能取消 @ test/order.test.mjs:152"
+      ]
+    },
+    {
+      "hint": "接口契约",
+      "count": 1,
+      "samples": [
+        "接口契约：订单路由已全部挂载 @ test/order.test.mjs:164"
+      ]
+    }
+  ],
+  "limits": {
+    "maxFiles": 4000,
+    "maxBytes": 2000000,
+    "truncated": false
+  }
+}

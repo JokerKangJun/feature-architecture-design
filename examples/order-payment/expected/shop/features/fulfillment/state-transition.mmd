@@ -1,0 +1,29 @@
+%% 发货履约 · 状态流转图（本功能只负责 已支付 → 已发货 → 已完成 与退款分支）
+stateDiagram-v2
+  state "已支付" as Paid
+  state "已发货" as Shipped
+  state "已完成" as Completed
+  state "退款中" as Refunding
+  state "已退款" as Refunded
+
+  [*] --> Paid: 前置条件 / 订单支付功能已置为已支付
+  %% @evidence order-service.mjs:166 发货写 SHIPPED
+  Paid --> Shipped: 卖家发货 / 运单号非空
+  %% @evidence order-service.mjs:176 签收写 COMPLETED
+  Shipped --> Completed: 买家确认收货 / 当前为已发货
+  Paid --> Refunding: 发起退款 / 退款原因非空
+  Shipped --> Refunding: 发起退款 / 退款原因非空
+  Completed --> Refunding: 售后发起退款 / 退款原因非空
+  %% @evidence order-service.mjs:188 退款申请写 REFUNDING
+  Refunding --> Refunded: 退款成功 / 网关退款通过
+  %% @evidence order-service.mjs:197 退款失败写回 previous
+  Refunding --> Paid: 退款失败 / 回滚到已支付
+  Refunding --> Shipped: 退款失败 / 回滚到已发货
+  Refunding --> Completed: 退款失败 / 回滚到已完成
+  Refunded --> [*]: 终态
+
+  note right of Refunding
+    进入退款中必须二选一收口：成功进已退款，失败回滚到原状态。
+    不允许从退款中直接发货或签收，也不允许退款中再发起退款。
+    已支付之前的状态不由本功能写入，见订单支付功能的状态图。
+  end note

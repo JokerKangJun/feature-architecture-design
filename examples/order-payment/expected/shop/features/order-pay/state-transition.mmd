@@ -1,0 +1,38 @@
+%% 订单支付 · 状态流转图（反推自 src/order-status.mjs 与 src/order-service.mjs）
+stateDiagram-v2
+  state "待支付" as Pending
+  state "已支付" as Paid
+  state "已发货" as Shipped
+  state "已完成" as Completed
+  state "已关闭" as Closed
+  state "退款中" as Refunding
+  state "已退款" as Refunded
+
+  [*] --> Pending: 创建订单成功 / 库存占用成功
+  %% @evidence order-service.mjs:79 关单写 CLOSED
+  Pending --> Paid: 支付成功 / 网关扣款通过且未超时
+  %% @evidence order-service.mjs:136 支付成功写 PAID
+  Pending --> Closed: 支付超时 / 到达 expiresAt
+  Pending --> Closed: 用户取消 / 仅待支付可取消
+  Pending --> Closed: 支付失败累计达 3 次
+  Paid --> Shipped: 卖家发货 / 运单号非空
+  %% @evidence order-service.mjs:166 发货写 SHIPPED
+  Paid --> Refunding: 发起退款 / 退款原因非空
+  Shipped --> Completed: 买家签收
+  %% @evidence order-service.mjs:176 签收写 COMPLETED
+  Shipped --> Refunding: 发起退款 / 退款原因非空
+  Completed --> Refunding: 售后发起退款 / 退款原因非空
+  Refunding --> Refunded: 退款成功 / 网关退款通过
+  %% @evidence order-service.mjs:191 退款成功写 REFUNDED
+  Refunding --> Paid: 退款失败 / 回滚到发起前状态
+  %% @evidence order-service.mjs:197 失败回滚写 previous
+  Refunding --> Shipped: 退款失败 / 回滚到发起前状态
+  Refunding --> Completed: 退款失败 / 回滚到发起前状态
+  Closed --> [*]: 终态
+  Refunded --> [*]: 终态
+
+  note right of Refunding
+    退款中不允许停留：网关成功进已退款，失败必须回滚到发起前状态。
+    已关闭与已退款是终态，任何迁移一律拒绝（ALLOWED_TRANSITIONS 表为空）。
+    待支付之外的状态都不允许取消。
+  end note

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "feature": "order-pay",
+  "slug": "order-pay",
+  "title": "订单支付",
+  "kind": "feature",
+  "mode": "reverse",
+  "parent": "shop",
+  "updatedAt": "2026-12-04",
+  "artifacts": {
+    "program-flowchart": "program-flowchart.mmd",
+    "state-transition-diagram": "state-transition.mmd",
+    "user-flow": "user-flow.mmd",
+    "architecture": "architecture.md"
+  },
+  "notApplicable": {},
+  "sourceText": "examples/order-payment（反推）",
+  "assumptions": [
+    "前端代码不在本仓库，user-flow 按接口契约与测试用例推断，节点名是产品语言不是组件名",
+    "支付时限 30 分钟取自 createOrderService 的 ttlMs 默认值，未在产品文档中确认",
+    "退款失败回滚到“发起前状态”，代码写的是 previous 变量，图上按来源状态分别画了三条回滚边"
+  ],
+  "openQuestions": [
+    "是否支持同一订单多次部分退款（当前只允许一次性退到已退款）",
+    "多实例部署时幂等键放哪里（当前是进程内 Map）",
+    "超时关单由谁来触发：内置 setInterval 还是外部调度器"
+  ],
+  "sources": [
+    {
+      "path": "src/order-status.mjs",
+      "note": "状态集合与迁移白名单"
+    },
+    {
+      "path": "src/order-service.mjs",
+      "note": "创建/支付/关单/发货/签收/退款/取消"
+    },
+    {
+      "path": "src/app.mjs",
+      "note": "7 个 HTTP 路由"
+    },
+    {
+      "path": "test/order.test.mjs",
+      "note": "15 条用例，反推失败分支的主要依据"
+    }
+  ]
+}

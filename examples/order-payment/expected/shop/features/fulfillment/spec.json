@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "feature": "fulfillment",
+  "slug": "fulfillment",
+  "title": "发货履约",
+  "kind": "feature",
+  "mode": "reverse",
+  "parent": "shop",
+  "updatedAt": "2026-12-04",
+  "artifacts": {
+    "program-flowchart": "program-flowchart.mmd",
+    "state-transition-diagram": "state-transition.mmd",
+    "user-flow": "user-flow.mmd",
+    "architecture": "architecture.md"
+  },
+  "notApplicable": {},
+  "sourceText": "",
+  "assumptions": [],
+  "openQuestions": [],
+  "sources": []
+}

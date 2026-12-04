@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 2,
+  "feature": "shop",
+  "slug": "shop",
+  "title": "商城交易",
+  "kind": "product",
+  "mode": "forward",
+  "parent": null,
+  "updatedAt": "2026-12-04",
+  "artifacts": {
+    "program-flowchart": "program-flowchart.mmd",
+    "state-transition-diagram": "state-transition.mmd",
+    "user-flow": "user-flow.mmd",
+    "architecture": "architecture.md"
+  },
+  "notApplicable": {},
+  "sourceText": "examples/order-payment（产品级反推）",
+  "assumptions": [
+    "本产品只把“订单支付”“发货履约”两个功能纳入范围，商品浏览与售后工单见 openQuestions",
+    "产品级状态图的边按“哪个功能写这个状态”归属，不按代码调用链",
+    "用户旅程按接口契约推断，前端代码不在仓库内"
+  ],
+  "openQuestions": [
+    "商品浏览/购物车是否作为第三个功能纳入下一批",
+    "两个功能域共用 order-service.mjs，是否在下一迭代拆模块",
+    "超时关单由外部调度器还是应用内定时触发"
+  ],
+  "sources": [
+    {
+      "path": "src/order-status.mjs",
+      "note": "跨功能状态集合"
+    },
+    {
+      "path": "src/order-service.mjs",
+      "note": "两个功能域的实现"
+    },
+    {
+      "path": "test/order.test.mjs",
+      "note": "业务线证据"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "order-payment-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "feature-architecture-design 的内置反推样例：订单支付",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -1,0 +1,30 @@
+%% 商城交易 · 产品级状态流转图（订单生命周期，跨功能）
+stateDiagram-v2
+  state "待支付" as Pending
+  state "已支付" as Paid
+  state "已发货" as Shipped
+  state "已完成" as Completed
+  state "已关闭" as Closed
+  state "退款中" as Refunding
+  state "已退款" as Refunded
+
+  [*] --> Pending: 订单支付 / 创建订单成功
+  Pending --> Paid: 订单支付 / 网关扣款成功
+  Pending --> Closed: 订单支付 / 超时或取消或失败 3 次
+  Paid --> Shipped: 发货履约 / 卖家发货
+  Shipped --> Completed: 发货履约 / 买家签收
+  Paid --> Refunding: 发货履约 / 买家申请退款
+  Shipped --> Refunding: 发货履约 / 买家申请退款
+  Completed --> Refunding: 发货履约 / 售后申请退款
+  Refunding --> Refunded: 发货履约 / 网关退款成功
+  Refunding --> Paid: 发货履约 / 退款失败回滚
+  Refunding --> Shipped: 发货履约 / 退款失败回滚
+  Refunding --> Completed: 发货履约 / 退款失败回滚
+  Closed --> [*]: 终态
+  Refunded --> [*]: 终态
+
+  note right of Closed
+    已关闭是终态：不再允许支付、发货、退款。
+    关闭动作统一由订单支付功能执行（超时、取消、失败达上限三条路），
+    发货履约功能不得直接关闭订单。
+  end note
