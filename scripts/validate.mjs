@@ -74,6 +74,13 @@ if (!specRaw) {
     if (!spec.feature && !spec.slug) fail('spec.json', '缺 feature/slug 字段');
     else if (!spec.mode) warn('spec.json', '缺 mode（forward/reverse/both）');
     else ok('spec.json', `${spec.feature || spec.slug} · ${spec.mode} · ${spec.kind || 'feature'}`);
+    // 版本号：没有它，同一功能出到第三版也分不清哪版是哪版
+    if (!spec.version) fail('版本号', 'spec.json 缺 version（用 node version.mjs --dir <产物> --note "改了什么" 打一版）');
+    else if (!/^\d{8}-\d{6}$/.test(String(spec.version))) fail('版本号', `version 应为 年月日-时分秒（如 20261204-211724），当前是 ${spec.version}`);
+    else {
+      const revs = Array.isArray(spec.revisions) ? spec.revisions.length : 0;
+      ok('版本号', `${spec.version}${revs > 1 ? ` · 已出 ${revs} 版` : ''}`);
+    }
     if (spec.mode === 'reverse' || spec.mode === 'both') {
       if (await exists(path.join(DIR, 'evidence', 'evidence.json'))) ok('证据包', 'evidence.json 存在');
       else fail('证据包', '反推模式必须先生成 evidence/evidence.json（node extract.mjs）');
@@ -165,8 +172,13 @@ const md = await read(mdPath);
     }
     for (const d of idx.dangling) dangling.push(`${f.replace('.mmd', '')}.${d}`);
   }
+  // 反推有代码可回指，必须绑；正推代码还没写，绑不出来是正常的，不拦
+  const needBind = ['reverse', 'both'].includes(String(spec?.mode || 'forward'));
   if (!totalShapes) {
     warn('形状绑定', '没找到任何形状节点（图可能没画）');
+  } else if (!needBind) {
+    const filled = unbound.length + partial.length;
+    ok('形状绑定', `正推产物（代码未落地），绑定不作强制${filled ? `；已绑 ${totalShapes - filled}/${totalShapes}` : ''}`);
   } else if (unbound.length || partial.length) {
     const head = [
       `${unbound.length + partial.length}/${totalShapes} 个形状没交代`,

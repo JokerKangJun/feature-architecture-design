@@ -95,6 +95,11 @@ if (await exists(specPath)) {
 }
 
 const now = new Date();
+// 版本号用年月日时分秒：同一产物反复出图时，靠它区分是哪一版
+const stamp = (d) =>
+  `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}` +
+  `-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+const version = stamp(now);
 const spec = {
   schemaVersion: 2,
   feature: slug, // 兼容旧字段
@@ -104,6 +109,8 @@ const spec = {
   mode,
   parent: kind === 'feature' && parent ? parent : null,
   updatedAt: now.toISOString().slice(0, 10),
+  version,           // 20261204-211724 这种；每重出一版就换一个
+  revisions: [{ version, at: now.toISOString(), note: '初版' }],
   artifacts: {
     'program-flowchart': 'program-flowchart.mmd',
     'state-transition-diagram': 'state-transition.mmd',
@@ -121,7 +128,7 @@ await fs.writeFile(specPath, JSON.stringify(spec, null, 2) + '\n', 'utf8');
 
 console.log(`✔ 已建：${dir}`);
 console.log(`  spec.json：${specPath}`);
-console.log(`  粒度：${kind}${parent ? `（归属 ${parent}）` : ''} · 方向：${mode}`);
+console.log(`  粒度：${kind}${parent ? `（归属 ${parent}）` : ''} · 方向：${mode} · 版本：${version}`);
 console.log(
   kind === 'product'
     ? '  下一步：先写功能清单，再画 program-flowchart / state-transition / user-flow / architecture'

@@ -274,8 +274,28 @@ async function main() {
     path.join(badDir, 'program-flowchart.mmd'),
     badMmd.split('\n').filter((l) => !/^%%\s*@bind\s+C\b/.test(l)).join('\n')
   );
+  // 反推才有代码可回指，强制绑定；这里把方向改成 reverse 再验拦截
+  const badSpec = JSON.parse(await fs.readFile(path.join(badDir, 'spec.json'), 'utf8'));
+  badSpec.mode = 'reverse';
+  await fs.writeFile(path.join(badDir, 'spec.json'), JSON.stringify(badSpec, null, 2) + '\n');
   const v5 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', badDir]);
   const v5out = String(v5.stdout || '');
+  // 5.2 正推产物（代码没落地）不强制绑定：把 @bind 全删掉也必须通过
+  const fwdDir = path.join(D, '.fwd-nobind');
+  await fs.rm(fwdDir, { recursive: true, force: true });
+  await fs.cp(path.join(D, 'export'), fwdDir, { recursive: true });
+  const fwdSpec = JSON.parse(await fs.readFile(path.join(fwdDir, 'spec.json'), 'utf8'));
+  fwdSpec.mode = 'forward';
+  await fs.writeFile(path.join(fwdDir, 'spec.json'), JSON.stringify(fwdSpec, null, 2) + '\n');
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd']) {
+    const t = await fs.readFile(path.join(fwdDir, f), 'utf8');
+    await fs.writeFile(path.join(fwdDir, f), t.split('\n').filter((l) => !/^%%\s*@bind/.test(l)).join('\n'));
+  }
+  const v6 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', fwdDir]);
+  const v6out = String(v6.stdout || '');
+  check('正推产物不强制绑定', v6.status === 0 && /正推产物/.test(v6out), (v6out.match(/PASS\s+形状绑定[^\n]*/) || ['没走正推分支'])[0].trim().slice(0, 46));
+  await fs.rm(fwdDir, { recursive: true, force: true });
+
   check('未绑形状必须 FAIL', v5.status !== 0 && v5out.includes('形状绑定'), (v5out.match(/FAIL\s+形状绑定[^\n]*/) || ['没拦住'])[0].trim().slice(0, 60));
   await fs.rm(badDir, { recursive: true, force: true });
 
@@ -305,6 +325,7 @@ async function main() {
     !flowBody.includes('max-height:76vh') && !flowBody.includes('overflow:auto'),
     '图/文档/侧栏都跟随整页滚动（抽屉浮层除外）'
   );
+  check('页面显示版本号', /版本\s*\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}/.test(flow.html), (flow.html.match(/版本[^<]{0,26}/) || ['没显示'])[0]);
   check('抽屉绑定数据已内嵌', flow.html.includes('id="bind-program-flowchart"') && flow.html.includes('"bindings"'), '图例点击可查接口');
   check(
     '抽屉默认不占空间',
