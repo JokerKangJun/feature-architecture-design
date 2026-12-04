@@ -9,10 +9,14 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { shapeIndex, bindGaps } from './lib-shapes.mjs';
 
 function parseArgs(argv) {
-  const out = { dir: '' };
-  for (let i = 0; i < argv.length; i++) if (argv[i] === '--dir') out.dir = argv[++i];
+  const out = { dir: '', root: '' };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--dir') out.dir = argv[++i];
+    if (argv[i] === '--root') out.root = argv[++i];
+  }
   return out;
 }
 
@@ -139,8 +143,94 @@ for (const d of diagrams) {
 const mdPath = path.join(DIR, 'architecture.md');
 const md = await read(mdPath);
 
-// 图例绑定可追溯：%% @bind 里写的接口，要么在证据包里有，要么架构文档里提过
+// 0. 形状绑定门禁：图里每一个形状都必须交代清楚它背后是什么
+//    这不是"建议"，是硬性要求——少一个就 FAIL，出图即返工。
 {
+  const DIAGRAMS = ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd'];
+  let totalShapes = 0;
+  const unbound = [];
+  const partial = [];
+  const dangling = [];
+  for (const f of DIAGRAMS) {
+    const src = await read(path.join(DIR, f));
+    if (!src) continue;
+    const idx = shapeIndex(src);
+    totalShapes += idx.nodes.size;
+    for (const [id, n] of idx.nodes) {
+      const gaps = bindGaps(n.binds);
+      if (!gaps.length) continue;
+      const tag = f.replace('.mmd', '');
+      if (gaps[0] === '没有任何 @bind') unbound.push(`${tag}.${id}`);
+      else partial.push(`${tag}.${id}（${gaps.join('/')}）`);
+    }
+    for (const d of idx.dangling) dangling.push(`${f.replace('.mmd', '')}.${d}`);
+  }
+  if (!totalShapes) {
+    warn('形状绑定', '没找到任何形状节点（图可能没画）');
+  } else if (unbound.length || partial.length) {
+    const head = [
+      `${unbound.length + partial.length}/${totalShapes} 个形状没交代`,
+      `未绑 ${unbound.length} 个：${unbound.slice(0, 8).join('、')}${unbound.length > 8 ? ` 等` : ''}`,
+      partial.length ? `绑了但不全 ${partial.length} 个：${partial.slice(0, 6).join('、')}` : '',
+      '每个形状都要写 %% @bind <id> api="..." table="..." stack="..." func="函数 @ 文件:行"；纯展示节点写 %% @bind <id> none="原因"',
+    ].filter(Boolean);
+    fail('形状绑定', head.join('；'));
+  } else {
+    ok('形状绑定', `${totalShapes} 个形状全部交代清楚`);
+  }
+  if (dangling.length) fail('形状绑定', `@bind 指向图里没有的形状：${[...new Set(dangling)].join('、')}`);
+}
+
+// 图例绑定可追溯：接口要能在证据包/架构文档/源码里找到；函数要能按 file:line 真读出这个名字
+{
+  // 证据包里的 root 就是源码根，用它把仓库相对路径解析成真实文件
+  let ROOT = args.root ? path.resolve(args.root) : '';
+  const evidRaw = await read(path.join(DIR, 'evidence', 'evidence.json'));
+  let evid = null;
+  try { evid = evidRaw ? JSON.parse(evidRaw) : null; } catch {}
+  if (!ROOT && evid?.root) ROOT = path.resolve(evid.root);
+  if (!ROOT) ROOT = process.cwd(); // 没有证据包（比如产品级目录）时按当前目录解析
+
+  const fileCache = new Map();
+  const readSrc = async (rel) => {
+    if (!ROOT) return null;
+    if (fileCache.has(rel)) return fileCache.get(rel);
+    let v = await read(path.resolve(ROOT, rel));
+    if (v == null) v = await read(path.resolve(process.cwd(), rel));
+    fileCache.set(rel, v);
+    return v;
+  };
+  // 每个 func 绑定：文件名、行号、函数名都要对得上
+  const funcGhost = [];
+  const funcOk = [];
+  const funcNoFile = [];
+  const apiInFile = new Set();
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
+    const src = (await read(path.join(DIR, f))) || '';
+    for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
+      const attrs = {};
+      for (const kv of m[1].matchAll(/(api|table|stack|func|none)\s*=\s*"([^"]*)"/g)) attrs[kv[1]] = kv[2];
+      if (!attrs.func) continue;
+      const [name, loc] = attrs.func.split(' @ ').map((x) => (x || '').trim());
+      if (!name || !loc) { funcGhost.push(`${attrs.func}（格式应为 函数名 @ 文件:行）`); continue; }
+      const idx = loc.lastIndexOf(':');
+      const rel = loc.slice(0, idx);
+      const ln = Number(loc.slice(idx + 1));
+      const text = await readSrc(rel);
+      if (text == null) { funcNoFile.push(rel); continue; }
+      // 源码里写的是 function create(...)，绑定里可能写成 create()，比对前先去括号
+      const bare = name.replace(/\([^)]*\)$/, '').trim();
+      const hit = text.split('\n').slice(Math.max(0, ln - 3), ln + 2).join('\n');
+      if (!hit.includes(bare)) funcGhost.push(`${name} @ ${rel}:${ln}`);
+      else funcOk.push(bare);
+      if (attrs.api) apiInFile.add(`${attrs.api}\t${rel}`);
+    }
+  }
+  if (funcOk.length) ok('关键函数', `${new Set(funcOk).size} 个函数按 file:line 在源码里核实通过`);
+  if (funcNoFile.length) warn('关键函数', `这些文件按证据包 root 找不到：${[...new Set(funcNoFile)].slice(0, 5).join('、')}`);
+  if (funcGhost.length) fail('关键函数', `这些位置的源码里没有该函数（写错了或已改行）：${funcGhost.slice(0, 8).join('、')}`);
+
+  // 接口：证据包路由 → 架构文档 → 该形状自己的函数所在文件，三处任一命中即可
   const bindApis = new Set();
   for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
     const src = (await read(path.join(DIR, f))) || '';
@@ -159,31 +249,22 @@ const md = await read(mdPath);
       } catch {}
     }
     const text = md || '';
+    const inFile = new Map();
+    for (const pair of apiInFile) {
+      const [api, rel] = pair.split('\t');
+      const body = await readSrc(rel);
+      if (body && body.includes((api.split(/\s+/)[1] || '').replace(/:[^/]+/g, ''))) inFile.set(api, rel);
+    }
     const missing = [...bindApis].filter((a) => {
       if (routes.includes(a)) return false;
+      if (inFile.has(a)) return false;
       const p = a.split(/\s+/)[1] || a;
       return !text.includes(p) && !text.includes(p.replace(/:[^/]+/g, ''));
     });
+    const viaSrc = [...bindApis].filter((a) => inFile.has(a)).length;
     if (missing.length) warn('图例绑定', `以下接口在证据包与架构文档里都找不到：${missing.join('、')}`);
-    else ok('图例绑定', `${bindApis.size} 条接口均可追溯`);
+    else ok('图例绑定', `${bindApis.size} 条接口均可追溯${viaSrc ? `（其中 ${viaSrc} 条按源码文件核对）` : ''}`);
 
-    // 关键函数同样要能对上：证据包里没有这个函数名就是编造
-    const funcNames = new Set();
-    for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
-      const src = (await read(path.join(DIR, f))) || '';
-      for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
-        for (const kv of m[1].matchAll(/func\s*=\s*"([^"]*)"/g)) funcNames.add(kv[1].split('@')[0].trim());
-      }
-    }
-    if (funcNames.size && evid) {
-      let handlers = [];
-      try {
-        handlers = (JSON.parse(evid).handlers || []).map((h) => h.name);
-      } catch {}
-      const ghost = [...funcNames].filter((n) => !handlers.includes(n));
-      if (ghost.length) warn('关键函数', `证据包里找不到这些函数：${ghost.join('、')}`);
-      else ok('关键函数', `${funcNames.size} 个函数均可追溯`);
-    }
   }
 }
 if (!md) {

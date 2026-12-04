@@ -148,6 +148,11 @@ async function main() {
       '  E -- 否 --> E1["标记失败<br/>提示稍后重试"] --> Z3([结束：失败])',
       '  E -- 是 --> F([结束：可下载])',
       '',
+      '%% 正推产物，代码还没写，没有接口可绑——按规则用 none 登记原因',
+      ...['A','B','B1','Z1','C','C1','Z2','D','E','E1','Z3','F'].map(
+        (id) => `%% @bind ${id} none="正推示例，代码未落地"`
+      ),
+      '',
     ].join('\n')
   );
   await fs.writeFile(
@@ -169,6 +174,8 @@ async function main() {
       '  note right of Running',
       '    同一用户同时只允许一个导出任务，重复提交返回已有任务号。',
       '  end note',
+      '',
+      ...['Idle','Running','Done','Failed'].map((id) => `%% @bind ${id} none="正推示例，代码未落地"`),
       '',
     ].join('\n')
   );
@@ -257,6 +264,20 @@ async function main() {
 
   const v4 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'export')]);
   check('validate 独立功能（N/A 登记）', v4.status === 0, '缺交互图但有登记，不算硬伤');
+
+  // 5.1 反向用例：只要有一个形状没绑定，就必须 FAIL——这条是硬性门禁，不能退化成警告
+  const badDir = path.join(D, '.bad-bind');
+  await fs.rm(badDir, { recursive: true, force: true });
+  await fs.cp(path.join(D, 'export'), badDir, { recursive: true });
+  const badMmd = await fs.readFile(path.join(badDir, 'program-flowchart.mmd'), 'utf8');
+  await fs.writeFile(
+    path.join(badDir, 'program-flowchart.mmd'),
+    badMmd.split('\n').filter((l) => !/^%%\s*@bind\s+C\b/.test(l)).join('\n')
+  );
+  const v5 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', badDir]);
+  const v5out = String(v5.stdout || '');
+  check('未绑形状必须 FAIL', v5.status !== 0 && v5out.includes('形状绑定'), (v5out.match(/FAIL\s+形状绑定[^\n]*/) || ['没拦住'])[0].trim().slice(0, 60));
+  await fs.rm(badDir, { recursive: true, force: true });
 
   // 6. 起服务并抓页面
   const { proc, port } = await startServe(D);
