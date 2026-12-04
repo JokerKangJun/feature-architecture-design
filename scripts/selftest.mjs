@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+/**
+ * 端到端自检：scaffold → extract → 落产物 → validate → serve → 抓四个链接。
+ *
+ * 用法：
+ *   node selftest.mjs            # 跑完自动清理临时目录
+ *   node selftest.mjs --keep      # 保留临时目录，便于人工打开看
+ *   node selftest.mjs --open      # 用默认浏览器打开索引页（服务保持运行）
+ */
+
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SKILL = path.resolve(__dirname, '..');
+const EXAMPLE = path.join(SKILL, 'examples', 'order-payment');
+const EXPECTED = path.join(EXAMPLE, 'expected', 'shop');
+
+const argv = process.argv.slice(2);
+const KEEP = argv.includes('--keep');
+const OPEN = argv.includes('--open');
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: Boolean(ok), detail });
+  const mark = ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m';
+  console.log(`  ${mark}  ${name.padEnd(34, ' ')} ${detail}`);
+};
+
+async function exists(p) {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function copyInto(src, dest) {
+  await fs.mkdir(dest, { recursive: true });
+  for (const e of await fs.readdir(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) await copyInto(s, d);
+    else await fs.copyFile(s, d);
+  }
+}
+
+function runNode(args, opts = {}) {
+  return spawnSync(process.execPath, args, { encoding: 'utf8', ...opts });
+}
+
+function startServe(dir) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [path.join(SKILL, 'scripts', 'serve.mjs'), '--dir', dir, '--port', '0', '--ephemeral', '--no-adopt'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let buf = '';
+    const timer = setTimeout(() => reject(new Error(`serve 启动超时\n${buf}`)), 10000);
+    const onData = (d) => {
+      buf += d.toString();
+      const m = buf.match(/http:\/\/127\.0\.0\.1:(\d+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve({ proc, port: Number(m[1]), log: () => buf });
+      }
+    };
+    proc.stdout.on('data', onData);
+    proc.stderr.on('data', onData);
+    proc.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`serve 提前退出（code=${code}）\n${buf}`));
+    });
+  });
+}
+
+async function main() {
+  console.log(`\n自检：${SKILL}\n`);
+
+  if (!(await exists(EXPECTED))) {
+    console.error(`缺少 golden 产物：${EXPECTED}`);
+    process.exit(1);
+  }
+
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'fad-selftest-'));
+  const D = path.join(tmp, 'docs', 'spec-arch');
+  console.log(`临时工作区：${tmp}\n`);
+
+  // 0. 触发说明：关键文案必须写在触发表里，防改文档时被顺手删掉
+  const skillMd = await fs.readFile(path.join(SKILL, 'SKILL.md'), 'utf8');
+  const l1Line = skillMd.split('\n').find((l) => l.includes('L1 强触发')) || '';
+  const l2Line = skillMd.split('\n').find((l) => l.includes('L2 组合触发')) || '';
+  check(
+    '功能/产品/业务线同档 L2',
+    l2Line.includes('功能') && l2Line.includes('产品') && l2Line.includes('业务线') && !l1Line.includes('业务线'),
+    '三者都在 L2 组、都不裸触发'
+  );
+
+  // 1. 单元测试：样例代码本身要是绿的
+  const t = runNode(['--test', path.join(EXAMPLE, 'test', 'order.test.mjs')], { cwd: EXAMPLE });
+  const passLine = (String(t.stdout).match(/# pass (\d+)/) || [])[1];
+  const failLine = (String(t.stdout).match(/# fail (\d+)/) || [])[1];
+  check('样例单测全绿', t.status === 0, `${passLine || '?'} 通过 / ${failLine || '?'} 失败`);
+
+  // 2. scaffold：产品 + 两个功能
+  const s1 = runNode([path.join(SKILL, 'scripts', 'scaffold.mjs'), '--dir', D, '--slug', 'shop', '--title', '商城交易', '--mode', 'product']);
+  const s2 = runNode([
+    path.join(SKILL, 'scripts', 'scaffold.mjs'), '--dir', D, '--slug', 'order-pay', '--title', '订单支付', '--mode', 'reverse', '--parent', 'shop',
+  ]);
+  const s3 = runNode([
+    path.join(SKILL, 'scripts', 'scaffold.mjs'), '--dir', D, '--slug', 'fulfillment', '--title', '发货履约', '--mode', 'reverse', '--parent', 'shop',
+  ]);
+  check('scaffold 产品', s1.status === 0 && (await exists(path.join(D, 'shop', 'features'))), '建出 features/ 目录');
+  check('scaffold 子功能', s2.status === 0 && (await exists(path.join(D, 'shop', 'features', 'order-pay', 'spec.json'))), '落在 features/ 下');
+
+  const spec2 = JSON.parse(await fs.readFile(path.join(D, 'shop', 'features', 'order-pay', 'spec.json'), 'utf8'));
+  check('spec 记录粒度与归属', spec2.kind === 'feature' && spec2.parent === 'shop', `kind=${spec2.kind} parent=${spec2.parent}`);
+  check('scaffold 第二个功能', s3.status === 0, 'fulfillment');
+
+  // 3. extract：取证能抓到真实事实（每个反推功能都要各自取证）
+  const e1 = runNode([path.join(SKILL, 'scripts', 'extract.mjs'), '--root', EXAMPLE, '--out', path.join(D, 'shop', 'features', 'order-pay')]);
+  const e2 = runNode([path.join(SKILL, 'scripts', 'extract.mjs'), '--root', EXAMPLE, '--out', path.join(D, 'shop', 'features', 'fulfillment')]);
+  const evidence = JSON.parse(await fs.readFile(path.join(D, 'shop', 'features', 'order-pay', 'evidence', 'evidence.json'), 'utf8'));
+  check('extract 路由', evidence.routes.length === 7, `${evidence.routes.length} 条`);
+  check('extract 状态集合', evidence.stateCandidates.length >= 7, `${evidence.stateCandidates.length} 个候选`);
+  check('extract 迁移点已去噪', evidence.transitions.every((x) => !/\.status\s*=\s*\d{3}\b/.test(x.expr)), `${evidence.transitions.length} 条真实写入`);
+  check('extract 单测名', evidence.tests.length === 15, `${evidence.tests.length} 条用例`);
+  check('extract 第二个功能', e2.status === 0 && (await exists(path.join(D, 'shop', 'features', 'fulfillment', 'evidence', 'evidence.json'))), 'fulfillment 证据包独立');
+
+  // 4. 落 golden 产物（覆盖 spec，保留 evidence）
+  await copyInto(EXPECTED, path.join(D, 'shop'));
+
+  // 4.5 独立功能 + notApplicable 登记（纯后端，不出交互图）
+  const s4 = runNode([path.join(SKILL, 'scripts', 'scaffold.mjs'), '--dir', D, '--slug', 'export', '--title', '数据导出', '--mode', 'forward']);
+  const exDir = path.join(D, 'export');
+  await fs.writeFile(
+    path.join(exDir, 'program-flowchart.mmd'),
+    [
+      'flowchart TD',
+      '  A([开始：提交导出]) --> B{"参数校验通过?"}',
+      '  B -- 否 --> B1["返回 400<br/>字段级错误"] --> Z1([结束：拒绝])',
+      '  B -- 是 --> C{"行数超过 10 万?"}',
+      '  C -- 是 --> C1["拒绝并提示缩小范围"] --> Z2([结束：拒绝])',
+      '  C -- 否 --> D["异步生成文件"] --> E{"生成成功?"}',
+      '  E -- 否 --> E1["标记失败<br/>提示稍后重试"] --> Z3([结束：失败])',
+      '  E -- 是 --> F([结束：可下载])',
+      '',
+    ].join('\n')
+  );
+  await fs.writeFile(
+    path.join(exDir, 'state-transition.mmd'),
+    [
+      'stateDiagram-v2',
+      '  state "空闲" as Idle',
+      '  state "生成中" as Running',
+      '  state "已完成" as Done',
+      '  state "已失败" as Failed',
+      '  [*] --> Idle',
+      '  Idle --> Running: 提交导出 / 参数校验通过',
+      '  Running --> Done: 生成成功',
+      '  Running --> Failed: 生成异常',
+      '  Failed --> Running: 重试 / 未超过 3 次',
+      '  Done --> [*]: 产物 24 小时后清理',
+      '  Failed --> [*]',
+      '',
+      '  note right of Running',
+      '    同一用户同时只允许一个导出任务，重复提交返回已有任务号。',
+      '  end note',
+      '',
+    ].join('\n')
+  );
+  const exportArch = [
+    '# 数据导出 技术架构设计',
+    '',
+    '## 1. 概览',
+    '',
+    '- **目标**：把筛选后的数据异步导出成 CSV 供下载。',
+    '- **非目标**：不做定时报表、不做 Excel/PDF 多格式、不做跨用户共享。',
+    '- **关键约束**：单次上限 10 万行；产物保留 24 小时；同一用户同时只跑一个任务。',
+    '',
+    '## 2. 上下文与边界',
+    '',
+    '| 外部依赖 | 方向 | 用途 | 失败时的影响 |',
+    '|---|---|---|---|',
+    '| 数据库 | 调用 | 流式读取数据 | 读取失败则任务置失败，可重试 |',
+    '| 对象存储 | 调用 | 存放生成的 CSV | 上传失败则任务失败，用户看到“稍后重试” |',
+    '',
+    '- **本功能边界**：从“提交导出参数”到“产物可下载”。',
+    '- **不在边界内**：数据权限过滤（由上层查询服务负责）、产物清理（由存储生命周期规则负责）。',
+    '',
+    '## 3. 组件与职责',
+    '',
+    '| 组件 | 职责（一句话） | 所在位置 | 依赖 |',
+    '|---|---|---|---|',
+    '| 导出任务编排 | 建任务、状态推进、并发去重 | `src/export/service.mjs` | 队列、存储 |',
+    '| 数据流式读取 | 按游标分批读并写 CSV | `src/export/writer.mjs` | 数据库 |',
+    '| 接口层 | 提交任务与查询状态 | `src/export/routes.mjs` | 任务编排 |',
+    '',
+    '## 4. 关键流程',
+    '',
+    '1. 提交：校验参数与行数 → 去重（同用户未完成任务直接返回）→ 建任务 → 入队。',
+    '2. 生成：消费者按游标分批读 → 追加写 CSV → 完成后上传对象存储 → 置已完成。',
+    '3. 失败：任一步抛错置失败并记录原因；重试次数 < 3 可再次入队。',
+    '',
+    '## 5. 数据模型',
+    '',
+    '| 实体 | 关键字段 | 说明 |',
+    '|---|---|---|',
+    '| ExportJob | `id / userId / filter / rowLimit / status` | 一用户一活跃任务 |',
+    '| ExportJob | `objectKey / rowCount / error / createdAt` | 产物定位与失败原因 |',
+    '',
+    '## 6. 接口契约',
+    '',
+    '| 方法 | 路径 | 入参要点 | 出参要点 | 错误码 |',
+    '|---|---|---|---|---|',
+    '| POST | `/api/exports` | 筛选条件、列选择 | `job` | 400、429 |',
+    '| GET | `/api/exports/:id` | 路径参数 | `job` | 404 |',
+    '',
+    '## 7. 状态机',
+    '',
+    '- 状态：`Idle / Running / Done / Failed`，见 `state-transition.mmd`。',
+    '- 同用户重复提交不新建任务，直接返回 Running 中的那个。',
+    '',
+    '## 8. 失败与降级',
+    '',
+    '| 场景 | 表现 | 处理 | 用户可见 |',
+    '|---|---|---|---|',
+    '| 数据库读取超时 | 任务卡在生成中 | 心跳超时后置失败，可重试 | “导出失败，请重试” |',
+    '| 对象存储不可用 | 上传失败 | 保留本地临时文件，重试上传 | “文件生成中，稍后查看” |',
+    '| 行数超限 | 提交即拒绝 | 提示缩小范围 | “数据量过大，请缩小筛选范围” |',
+    '',
+    '## 9. 风险与技术债',
+    '',
+    '- 大结果集占用内存：必须流式读写，禁止一次性 load 全表。',
+    '- 并发去重只在应用层：多实例需要分布式锁或数据库唯一约束兜底。',
+    '- 产物无加密：含敏感字段的导出需要加访问签名与有效期。',
+    '',
+  ].join('\n');
+  await fs.writeFile(path.join(exDir, 'architecture.md'), exportArch);
+  const exSpecPath = path.join(exDir, 'spec.json');
+  const exSpec = JSON.parse(await fs.readFile(exSpecPath, 'utf8'));
+  exSpec.notApplicable = { 'user-flow': '纯后端，无界面' };
+  await fs.writeFile(exSpecPath, JSON.stringify(exSpec, null, 2) + '\n');
+  check('scaffold 独立功能', s4.status === 0, 'export（无 parent）');
+
+
+  // 5. validate：两级都要无 FAIL
+  const v1 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'shop')]);
+  const v2 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'shop', 'features', 'order-pay')]);
+  const v3 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'shop', 'features', 'fulfillment')]);
+  check('validate 产品级', v1.status === 0, (String(v1.stdout).trim().split('\n').pop() || '').trim());
+  check('validate 功能级 order-pay', v2.status === 0, (String(v2.stdout).trim().split('\n').pop() || '').trim());
+  check('validate 功能级 fulfillment', v3.status === 0, (String(v3.stdout).trim().split('\n').pop() || '').trim());
+
+  const v4 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'export')]);
+  check('validate 独立功能（N/A 登记）', v4.status === 0, '缺交互图但有登记，不算硬伤');
+
+  // 6. 起服务并抓页面
+  const { proc, port } = await startServe(D);
+  const base = `http://127.0.0.1:${port}`;
+
+  // 端口复用：同一个目录再启一次，必须认出已有实例而不是占新端口
+  const again = runNode([path.join(SKILL, 'scripts', 'serve.mjs'), '--dir', D, '--port', String(port), '--ephemeral'], { timeout: 15000 });
+  check('同目录再启一次会自动复用', /复用已在运行的服务/.test(String(again.stdout)), `端口 ${port} 不新占`);
+  const get = async (u) => {
+    const res = await fetch(base + u);
+    return { status: res.status, html: await res.text() };
+  };
+
+  const apiJson = await (await fetch(base + '/api/index.json')).json();
+  check('API 暴露产物根列表', Array.isArray(apiJson.roots) && apiJson.roots.length >= 1, `${(apiJson.roots || []).length} 个根`);
+
+  const idx = await get('/');
+  check('索引页', idx.status === 200 && idx.html.includes('产品') && idx.html.includes('订单支付'), '产品→功能两层');
+
+  const flow = await get('/?class=program-flowchart&feature=shop');
+  check(
+    '无内容区滚动条',
+    !flow.html.includes('max-height:76vh') && !flow.html.includes('overflow:auto'),
+    '图/文档/侧栏都跟随整页滚动'
+  );
+  check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 4, '只有四类产物');
+
+  const legacy = await fetch(`${base}/?class=all&feature=shop`, { redirect: 'manual' });
+  check('旧 all 链接自动跳转', legacy.status === 302 && String(legacy.headers.get('location')).includes('program-flowchart'), `status=${legacy.status}`);
+
+  const classes = ['program-flowchart', 'state-transition-diagram', 'architecture', 'user-flow'];
+  const idMap = {
+    'program-flowchart': 'mmd-program-flowchart',
+    'state-transition-diagram': 'mmd-state-transition-diagram',
+    architecture: 'md-architecture',
+    'user-flow': 'mmd-user-flow',
+  };
+  for (const cls of classes) {
+    const r = await get(`/?class=${cls}&feature=shop`);
+    const hasBlock = r.html.includes(`id="${idMap[cls]}"`);
+    check(`产品级 ${cls}`, r.status === 200 && hasBlock, hasBlock ? '产物已内嵌' : '缺产物块');
+  }
+
+  const child = await get('/?class=program-flowchart&feature=order-pay&parent=shop');
+  check('子功能用 parent 定位', child.status === 200 && child.html.includes('mmd-program-flowchart'), '200 + 图块');
+
+  const direct = await get('/?class=architecture&feature=shop/features/fulfillment');
+  check('子功能用 rel 定位', direct.status === 200 && direct.html.includes('md-architecture'), '200 + 文档块');
+
+  const picker = await get('/?class=program-flowchart');
+  check('缺 feature 时给选择页', picker.status === 200 && picker.html.includes('要看哪一份'), '不再 404');
+
+  const na = await get('/?class=user-flow&feature=export');
+  check(
+    'N/A 产物页显示不适用',
+    na.status === 200 && na.html.includes('已登记为不适用') && na.html.includes('纯后端'),
+    '没有臆造一张假交互图'
+  );
+
+  const miss = await get('/?class=program-flowchart&feature=not-exist');
+  check('不存在的产物返回 404', miss.status === 404, `status=${miss.status}`);
+
+  const asset = await fetch(`${base}/assets/mermaid.min.js`);
+  const assetLen = (await asset.text()).length;
+  check('离线渲染库可访问', asset.status === 200 && assetLen > 200000, `${Math.round(assetLen / 1024)} KB`);
+
+  // 7. 收尾
+  if (OPEN) {
+    console.log(`\n服务保持运行：${base}/   （Ctrl+C 结束）`);
+  } else {
+    proc.kill('SIGTERM');
+  }
+  if (!KEEP) await fs.rm(tmp, { recursive: true, force: true });
+  else console.log(`\n产物保留在：${D}`);
+
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${failed.length ? '\x1b[31m✘' : '\x1b[32m✔'}\x1b[0m ${results.length - failed.length}/${results.length} 通过`);
+  if (failed.length) {
+    for (const f of failed) console.log(`  - ${f.name} ${f.detail}`);
+  }
+  console.log('');
+  process.exit(failed.length ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error('\n自检异常：', e.message);
+  process.exit(1);
+});
