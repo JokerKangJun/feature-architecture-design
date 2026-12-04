@@ -17,5 +17,13 @@
   "sourceText": "",
   "assumptions": [],
   "openQuestions": [],
-  "sources": []
+  "sources": [],
+  "version": "20261204-212422",
+  "revisions": [
+    {
+      "version": "20261204-212422",
+      "at": "2026-12-04T13:24:22.495Z",
+      "note": "初版示例产物"
+    }
+  ]
 }

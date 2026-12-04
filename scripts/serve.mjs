@@ -146,6 +146,8 @@ async function describe(dir, rel, parent) {
     kind,
     parent: parent || null,
     updatedAt: manifest.updatedAt || '',
+    version: manifest.version || '',
+    revisions: Array.isArray(manifest.revisions) ? manifest.revisions : [],
     present,
     missing: CLASSES.filter((c) => !present[c.id]).map((c) => c.label),
     notApplicable: manifest.notApplicable || {},
@@ -528,6 +530,20 @@ function renderFeature(node, activeClass, port) {
       ? `<ul>${arr.map((x) => `<li>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('')}</ul>`
       : '<div class="dim">—</div>';
 
+  const verBlock = (mf) => {
+    if (!mf.version) {
+      return '<div class="ver ver-miss">没有版本号 · 出到第三版也分不清哪版是哪版<span class="dim">（node version.mjs --dir ' +
+        esc(node.dir) + ' --note "改了什么"）</span></div>';
+    }
+    const hist = (mf.revisions || []).slice().reverse();
+    return `<div class="ver"><span class="ver-tag">版本 ${esc(humanStamp(mf.version))}</span>` +
+      (hist.length > 1
+        ? `<details class="ver-hist"><summary>共 ${hist.length} 版</summary><ul>${hist
+            .map((r) => `<li>${r.version === mf.version ? '<b>' : ''}${esc(humanStamp(r.version))}${r.version === mf.version ? ' ← 当前</b>' : ''}<span class="dim">${esc(r.note || '')}</span></li>`)
+            .join('')}</ul></details>`
+        : '') +
+      '</div>';
+  };
   const crumb = node.parent
     ? `<div class="crumb"><a href="/">索引</a> / <a href="/?class=program-flowchart&feature=${encodeURIComponent(node.parent)}${ACTIVE_QS}">${esc(
         node.parent
@@ -560,7 +576,8 @@ function renderFeature(node, activeClass, port) {
     ${crumb}
     <div class="titlebar">
       <h1>${esc(node.title)}</h1>
-      <div class="dim">${esc(node.rel)}${m.updatedAt ? ' · ' + esc(m.updatedAt) : ''}${m.sourceText ? ' · ' + esc(m.sourceText) : ''}</div>
+      <div class="dim">${esc(node.rel)}${m.sourceText ? ' · ' + esc(m.sourceText) : ''}</div>
+      ${verBlock(m)}
     </div>
     <nav class="tabs">${tabs}</nav>
     <div class="body">
@@ -679,6 +696,12 @@ svg .lg-off{opacity:.15}
 .dw-row{display:flex;gap:8px;font-size:12px;line-height:1.7}
 .dw-k{flex:0 0 58px;color:var(--dim);white-space:nowrap}
 .g.node.lg-unbound path,.g.node.lg-unbound rect,.g.node.lg-unbound polygon,.g.node.lg-unbound circle,.g.node.lg-unbound ellipse{stroke:#d97706!important;stroke-dasharray:5 3;stroke-width:1.6px!important}
+.ver{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font-size:13px}
+.ver-tag{padding:2px 10px;border-radius:999px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;font-variant-numeric:tabular-nums}
+.ver-miss{color:#b45309;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:6px 10px;display:block}
+.ver-hist summary{cursor:pointer;color:#3730a3}
+.ver-hist ul{margin:6px 0 0;padding-left:16px;line-height:1.7}
+.ver-hist li span{margin-left:8px}
 .ub-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;background:#fff7ed;color:#b45309;border:1px solid #fed7aa}
 .ub-chip[hidden]{display:none}
 .ub-chip button{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
@@ -1004,7 +1027,22 @@ ${body}
       return;
     }
     var g = ev.target.closest && ev.target.closest('g.node, g.cluster');
-    if (!g) return;
+    if (!g) {
+      // 点是空白、抽屉、源码块、侧栏：抽屉收起来，选中态也一起清掉
+      var drawer = ev.target.closest && ev.target.closest('#fad-drawer');
+      var btnHit = ev.target.closest && ev.target.closest('button, a, summary, input, select, textarea, details');
+      if (drawer || btnHit) return;
+      var openDrawer = document.getElementById('fad-drawer');
+      if (!openDrawer) return;
+      closeDrawer();
+      Array.prototype.slice.call(document.querySelectorAll('.pane')).forEach(function(p){
+        if (!p.__sel) return;
+        var svgP = p.querySelector('.canvas svg');
+        p.__sel = null;
+        if (svgP) clearPaint(svgP);
+      });
+      return;
+    }
     pane = paneOf(g); legendEl = pane && pane.querySelector('.legend');
     svg = g.closest ? g.closest('svg') : null;
     if (!legendEl || !svg || !pane.classList.contains('is-interactive')) return;
@@ -1078,6 +1116,11 @@ ${body}
 })();
 </script>
 </body></html>`;
+}
+
+function humanStamp(v) {
+  const m = String(v || '').match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/);
+  return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}` : String(v || '');
 }
 
 function send(res, status, body, type = 'text/html; charset=utf-8') {
