@@ -277,10 +277,18 @@ async function main() {
   check('索引页', idx.status === 200 && idx.html.includes('产品') && idx.html.includes('订单支付'), '产品→功能两层');
 
   const flow = await get('/?class=program-flowchart&feature=shop');
+  // 抽屉是浮层，允许自己有滚动；正文区（图/文档/侧栏）不许出现独立滚动条
+  const flowBody = flow.html.replace(/\.drawer[^{]*\{[^}]*\}/g, '');
   check(
     '无内容区滚动条',
-    !flow.html.includes('max-height:76vh') && !flow.html.includes('overflow:auto'),
-    '图/文档/侧栏都跟随整页滚动'
+    !flowBody.includes('max-height:76vh') && !flowBody.includes('overflow:auto'),
+    '图/文档/侧栏都跟随整页滚动（抽屉浮层除外）'
+  );
+  check('抽屉绑定数据已内嵌', flow.html.includes('id="bind-program-flowchart"') && flow.html.includes('"bindings"'), '图例点击可查接口');
+  check(
+    '抽屉默认不占空间',
+    /\.drawer\{[^}]*position:fixed/.test(flow.html) && /\.drawer\{[^}]*translateX/.test(flow.html),
+    '默认移出视口，静态模式不影响截图'
   );
   check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 4, '只有四类产物');
 

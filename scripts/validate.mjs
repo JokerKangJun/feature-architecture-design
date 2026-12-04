@@ -113,6 +113,8 @@ for (const d of diagrams) {
     continue;
   }
   const issues = [];
+  const headerRest = first.trim().slice(kindHit.length).trim();
+  if (/[[\]{}()]|-->/.test(headerRest)) issues.push('图类型行混入了节点或连线，mermaid 要求它独占一行');
   if (/TODO|待补|待定|<!--|XXX/i.test(src)) issues.push('仍有占位符/TODO');
   if (d.needState) {
     if (!/\[\*\]/.test(src)) issues.push('缺初态/终态 [*]');
@@ -136,6 +138,36 @@ for (const d of diagrams) {
 // 3. 架构文档
 const mdPath = path.join(DIR, 'architecture.md');
 const md = await read(mdPath);
+
+// 图例绑定可追溯：%% @bind 里写的接口，要么在证据包里有，要么架构文档里提过
+{
+  const bindApis = new Set();
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
+    const src = (await read(path.join(DIR, f))) || '';
+    for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
+      for (const kv of m[1].matchAll(/(\w+)\s*=\s*"([^"]*)"/g)) {
+        if (kv[1] === 'api' && /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\//i.test(kv[2].trim())) bindApis.add(kv[2].trim());
+      }
+    }
+  }
+  if (bindApis.size) {
+    let routes = [];
+    const evid = await read(path.join(DIR, 'evidence', 'evidence.json'));
+    if (evid) {
+      try {
+        routes = (JSON.parse(evid).routes || []).map((r) => `${r.method} ${r.path}`);
+      } catch {}
+    }
+    const text = md || '';
+    const missing = [...bindApis].filter((a) => {
+      if (routes.includes(a)) return false;
+      const p = a.split(/\s+/)[1] || a;
+      return !text.includes(p) && !text.includes(p.replace(/:[^/]+/g, ''));
+    });
+    if (missing.length) warn('图例绑定', `以下接口在证据包与架构文档里都找不到：${missing.join('、')}`);
+    else ok('图例绑定', `${bindApis.size} 条接口均可追溯`);
+  }
+}
 if (!md) {
   fail('架构文档', 'architecture.md 缺失');
 } else {
