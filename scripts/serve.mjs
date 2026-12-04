@@ -460,7 +460,7 @@ function legendHtml(classId, src) {
         }</span><span class="lg-t"><b>${esc(i.name)}</b><i>${esc(i.desc)}</i></span></button>`
     )
     .join('');
-  return `<div class="legend"><span class="lg-h">图例 <span class="dim">· 静态展示；开「交互模式」后可点形状只看这一类</span></span>${cells}</div>`;
+  return `<div class="legend"><span class="lg-h">图例 <span class="dim">· 静态展示；开「交互模式」后点图中任意一个形状，查它调的接口、表与函数</span></span>${cells}</div>`;
 }
 
 function renderFeature(node, activeClass, port) {
@@ -676,7 +676,7 @@ svg .lg-off{opacity:.15}
 .dw-node{background:#fbfcfb;border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px}
 .dw-node b{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 .dw-row{display:flex;gap:8px;font-size:12px;line-height:1.7}
-.dw-k{flex:0 0 46px;color:var(--dim)}
+.dw-k{flex:0 0 58px;color:var(--dim);white-space:nowrap}
 .dw-v{flex:1;min-width:0;word-break:break-word}
 .dw-v code{background:#eef1ee;border-radius:4px;padding:1px 5px;font-size:11.5px}
 .dw-none{color:#6b6f64;font-size:12px;background:#fafaf8;border:1px dashed var(--line);border-radius:8px;padding:12px}
@@ -684,6 +684,8 @@ svg .lg-off{opacity:.15}
 .dw-route:last-child{border-bottom:0}
 .dw-m{flex:0 0 44px;color:var(--accent);font-weight:600}
 .dw-src{margin-left:auto;color:var(--dim);font-size:11px;white-space:nowrap}
+.dw-api{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:3px}
+.dw-api:last-child{margin-bottom:0}
 details.src{margin-top:12px;font-size:13px}
 details.src summary{cursor:pointer;color:var(--dim)}
 details.src pre{background:#f7f8f6;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
@@ -820,48 +822,71 @@ ${body}
     return '<div class="dw-row"><span class="dw-k">' + esc2(k) + '</span><span class="dw-v">' +
       vals.map(function(v){ return '<code>' + esc2(v) + '</code>'; }).join(' ') + '</span></div>';
   }
-  function drawerForNodes(pane, title, groups){
+  /** 接口逐条带上证据出处：同一条接口在 evidence 里是什么方法、哪一行 */
+  function apiRowHtml(b, ev){
+    var apis = (b && b.api) || [];
+    if (!apis.length) return '';
+    var html = apis.map(function(a){
+      var hit = null;
+      if (ev && ev.routes){
+        var mm = String(a).match(/^([A-Z]+)\\s+(\\/\\S*)$/);
+        if (mm) hit = ev.routes.filter(function(r){ return r.method === mm[1] && r.path === mm[2]; })[0];
+      }
+      var tail = hit ? '<span class="dw-src">' + esc2(hit.file) + ':' + esc2(hit.line) + '</span>'
+        : '<span class="dw-src dim">' + (ev ? '证据里没有' : '未接入证据包') + '</span>';
+      return '<div class="dw-api"><code>' + esc2(a) + '</code>' + tail + '</div>';
+    }).join('');
+    return '<div class="dw-row"><span class="dw-k">接口</span><span class="dw-v">' + html + '</span></div>';
+  }
+  /** 只认这一个节点自己的绑定，不汇总同类 */
+  function drawerForNode(pane, g){
     var data = bindData(pane) || {};
     var binds = data.bindings || {};
     var ev = data.evidence;
+    var id = mmdId(g);
+    var b = binds[id] || {};
+    var label = nodeLabel(g);
+    var rows = apiRowHtml(b, ev) + rowHtml('表', b.table) + rowHtml('技术栈', b.stack) + rowHtml('关键函数', b.func);
     var html = [];
-    var registered = groups.filter(function(g){ return binds[mmdId(g)]; }).length;
-
-    html.push('<div class="dw-sec"><h4>节点 ' + groups.length + ' 个 · 已登记 ' + registered + ' 个</h4>');
-    groups.forEach(function(g){
-      var id = mmdId(g);
-      var b = binds[id] || {};
-      var rows = rowHtml('接口', b.api) + rowHtml('表', b.table) + rowHtml('技术栈', b.stack);
-      if (!rows) rows = '<div class="dw-row"><span class="dw-k">绑定</span><span class="dw-v dim">未登记：这张图没写 <code>%% @bind ' + esc2(id) + ' …</code></span></div>';
-      html.push('<div class="dw-node"><b>' + esc2(nodeLabel(g)) + '</b>' + rows + '</div>');
-    });
-    html.push('</div>');
-
-    if (ev && ev.routes && ev.routes.length){
-      html.push('<div class="dw-sec"><h4>本功能接口清单 <span class="dim">· 来自 evidence，未按节点绑定</span></h4>');
-      ev.routes.forEach(function(r){
-        html.push('<div class="dw-route"><span class="dw-m">' + esc2(r.method) + '</span><span>' + esc2(r.path) +
-          '</span><span class="dw-src">' + esc2(r.file) + ':' + esc2(r.line) + '</span></div>');
-      });
-      html.push('</div>');
+    if (rows){
+      html.push('<div class="dw-sec"><h4>这个形状用了什么</h4><div class="dw-node"><b>' + esc2(label) + '</b>' + rows + '</div></div>');
     } else {
-      html.push('<div class="dw-sec"><div class="dw-none">没有证据包，接口清单无从取证。反推模式下先跑 <code>node scripts/extract.mjs</code>。</div></div>');
+      html.push('<div class="dw-sec"><h4>这个形状</h4><div class="dw-node"><b>' + esc2(label) + '</b>' +
+        '<div class="dw-row"><span class="dw-k">绑定</span><span class="dw-v dim">未登记</span></div></div>' +
+        '<div class="dw-none">在 <code>' + esc2(pane.getAttribute('data-class')) + '</code> 对应的 .mmd 里补一行：<br/><code>%% @bind ' +
+        esc2(id) + ' api="POST /path" table="表名" stack="框架" func="函数名 @ 文件:行"</code></div></div>');
     }
-
+    // 函数定位：绑定里没写文件行，就从证据包里按同名 handler 反查，不猜
+    var funcs = (b.func || []).slice();
+    var picked = [];
+    funcs.forEach(function(f){
+      var at = String(f).lastIndexOf(' @ ');
+      if (at > 0) picked.push({ name: String(f).slice(0, at).trim(), where: String(f).slice(at + 3).trim() });
+      else if (ev && ev.handlers){
+        var hit = ev.handlers.filter(function(h){ return h.name === f; })[0];
+        picked.push({ name: f, where: hit ? hit.file + ':' + hit.line : '' });
+      } else picked.push({ name: f, where: '' });
+    });
+    if (picked.length){
+      html.push('<div class="dw-sec"><h4>函数位置</h4>' + picked.map(function(p){
+        return '<div class="dw-route"><span class="dw-m">fn</span><span><code>' + esc2(p.name) + '</code></span>' +
+          '<span class="dw-src">' + (p.where ? esc2(p.where) : '未标注位置') + '</span></div>';
+      }).join('') + '</div>');
+    }
     var d = ensureDrawer();
-    document.getElementById('fad-drawer-title').textContent = title;
+    document.getElementById('fad-drawer-title').textContent = label;
     document.getElementById('fad-drawer-body').innerHTML = html.join('');
     d.classList.add('open');
   }
-  function nodesOfKey(svg, ks, key){
-    return Array.prototype.slice.call(svg.querySelectorAll('g.node, g.cluster')).filter(function(g){
-      return keyOfNode(g, ks) === key;
+  /** 只亮这一个节点，别的全压暗：点谁就看谁 */
+  function paintSingle(svg, target){
+    clearPaint(svg);
+    Array.prototype.slice.call(svg.querySelectorAll('g.node, g.cluster')).forEach(function(g){
+      g.classList.add(g === target ? 'lg-hit' : 'lg-off');
     });
-  }
-  function shapeLabel(pane, key){
-    var cell = pane.querySelector('.legend [data-k="' + key + '"]');
-    var b = cell && cell.querySelector('b');
-    return b ? b.textContent : key;
+    Array.prototype.slice.call(svg.querySelectorAll('path.flowchart-link, path.transition, g.edgePaths > path, g.edgePath > path')).forEach(function(p){
+      p.classList.add('lg-off');
+    });
   }
   document.addEventListener('keydown', function(ev){
     if (ev.key === 'Escape') closeDrawer();
@@ -934,11 +959,9 @@ ${body}
       ks = legKeys(legendEl); key = cell.getAttribute('data-k');
       var on = cell.getAttribute('aria-pressed') === 'true';
       pressOnly(legendEl, on ? null : cell);
-      if (on) { clearPaint(svg); closeDrawer(); }
-      else {
-        paint(svg, ks, key);
-        drawerForNodes(pane, shapeLabel(pane, key) + ' · 背后的接口与表', nodesOfKey(svg, ks, key));
-      }
+      pane.__sel = null; // 类别筛选和单形状选中不共存
+      closeDrawer();
+      if (on) clearPaint(svg); else paint(svg, ks, key);
       return;
     }
     var g = ev.target.closest && ev.target.closest('g.node, g.cluster');
@@ -948,14 +971,12 @@ ${body}
     if (!legendEl || !svg || !pane.classList.contains('is-interactive')) return;
     ks = legKeys(legendEl); key = keyOfNode(g, ks);
     if (!key) return;
-    var hitCell = legendEl.querySelector('[data-k="' + key + '"]');
-    var wasOn = hitCell && hitCell.getAttribute('aria-pressed') === 'true';
-    pressOnly(legendEl, wasOn ? null : hitCell);
-    if (wasOn) { clearPaint(svg); closeDrawer(); }
-    else {
-      paint(svg, ks, key);
-      drawerForNodes(pane, '节点 · ' + nodeLabel(g), [g]);
-    }
+    // 选中哪个形状只看它自己，和"按类别筛选"互不覆盖
+    if (pane.__sel === g){ pane.__sel = null; clearPaint(svg); closeDrawer(); return; }
+    pane.__sel = g;
+    pressOnly(legendEl, null);
+    paintSingle(svg, g);
+    drawerForNode(pane, g);
   });
   document.addEventListener('click', function(ev){
     var btn = ev.target.closest('[data-act]');

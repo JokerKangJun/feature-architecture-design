@@ -8,13 +8,14 @@ stateDiagram-v2
   state "退款中" as Refunding
   state "已退款" as Refunded
 
-%% @bind Pending api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Paid api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Shipped api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Completed api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Refunding api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Refunded api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
-%% @bind Closed api="POST /api/orders/:id/cancel" api="定时任务 closeExpired" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架"
+%% @bind Pending api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create() @ src/order-service.mjs:87"
+%% @bind Paid api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay() @ src/order-service.mjs:116"
+%% @bind Shipped api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship() @ src/order-service.mjs:162"
+%% @bind Completed api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm() @ src/order-service.mjs:173"
+%% @bind Refunding api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund() @ src/order-service.mjs:183"
+%% @bind Refunded api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund() @ src/order-service.mjs:183"
+%% @bind Closed api="POST /api/orders/:id/cancel" api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="cancel() @ src/order-service.mjs:202" func="closeExpired() @ src/order-service.mjs:152"
+
 
   [*] --> Pending: 订单支付 / 创建订单成功
   Pending --> Paid: 订单支付 / 网关扣款成功

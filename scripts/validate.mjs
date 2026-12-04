@@ -166,6 +166,24 @@ const md = await read(mdPath);
     });
     if (missing.length) warn('图例绑定', `以下接口在证据包与架构文档里都找不到：${missing.join('、')}`);
     else ok('图例绑定', `${bindApis.size} 条接口均可追溯`);
+
+    // 关键函数同样要能对上：证据包里没有这个函数名就是编造
+    const funcNames = new Set();
+    for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
+      const src = (await read(path.join(DIR, f))) || '';
+      for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
+        for (const kv of m[1].matchAll(/func\s*=\s*"([^"]*)"/g)) funcNames.add(kv[1].split('@')[0].trim());
+      }
+    }
+    if (funcNames.size && evid) {
+      let handlers = [];
+      try {
+        handlers = (JSON.parse(evid).handlers || []).map((h) => h.name);
+      } catch {}
+      const ghost = [...funcNames].filter((n) => !handlers.includes(n));
+      if (ghost.length) warn('关键函数', `证据包里找不到这些函数：${ghost.join('、')}`);
+      else ok('关键函数', `${funcNames.size} 个函数均可追溯`);
+    }
   }
 }
 if (!md) {
