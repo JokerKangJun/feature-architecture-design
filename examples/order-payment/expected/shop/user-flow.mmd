@@ -42,3 +42,22 @@ flowchart LR
   D2 --> D3
   D3 -->|"异常：退款通道不可用"| D4["提示稍后重试<br/>状态回到退款前"]
   D3 ==>|"退款成功"| E2["已退款"]
+
+%% ===== 形状绑定（每个形状一行，serve 的抽屉就吃这个）=====
+%% @bind A1 none="下单页展示用户与商品信息，无独立接口"
+%% @bind A2 api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind A3 api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind B1 none="前端选支付方式，不落库"
+%% @bind B2 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind B3 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind B4 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind B5 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired @ examples/order-payment/src/order-service.mjs:152"
+%% @bind C1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind C2 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind C3 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind D1 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind D2 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind D3 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind D4 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind E1 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind E2 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"

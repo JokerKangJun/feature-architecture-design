@@ -40,3 +40,20 @@ flowchart LR
   D1 --> D3
   D3 -->|"异常：退款通道不可用"| D5["提示稍后重试"]
   D3 ==>|"退款成功"| D6["状态变为已退款"]
+
+%% ===== 形状绑定（每个形状一行，serve 的抽屉就吃这个）=====
+%% @bind A1 none="填写页纯前端表单，不落库"
+%% @bind A2 api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind A3 api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind B1 none="收银台选支付方式，纯前端"
+%% @bind B2 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind B3 none="倒计时由前端按创建时间 +30 分钟算，不读接口"
+%% @bind C1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind C2 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind C3 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired @ examples/order-payment/src/order-service.mjs:152"
+%% @bind D1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind D2 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind D3 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind D4 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind D5 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind D6 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"

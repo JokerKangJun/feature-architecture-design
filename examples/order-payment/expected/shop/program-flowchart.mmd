@@ -1,5 +1,5 @@
 %% 商城交易 · 产品级程序流程图
-%% 节点=功能（与 features/ 目录一一对应），边=功能间调用/事件；不写函数名与表名
+%% 节点=功能（与 features/ 目录一一对应），边=功能间调用/事件；每个节点在文件末尾用 @bind 交代接口/表/技术栈/关键函数
 flowchart TD
   A([开始：买家决定购买]) --> B["订单支付<br/>创建订单并收款"]
   B --> C{"库存与参数校验通过?"}
@@ -24,11 +24,30 @@ flowchart TD
   M -- 否 --> M1["回滚到退款前状态<br/>提示稍后重试"] --> Z5([结束：退款待处理])
   M -- 是 --> N([结束：已退款])
 
-%% @bind B api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="buildApp() @ src/app.mjs:48" func="create() @ src/order-service.mjs:87"
-%% @bind C api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get() @ src/order-service.mjs:210"
-%% @bind F api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay() @ src/order-service.mjs:116"
-%% @bind G api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship() @ src/order-service.mjs:162"
-%% @bind I api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm() @ src/order-service.mjs:173"
-%% @bind L api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund() @ src/order-service.mjs:183"
-%% @bind D2 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired() @ src/order-service.mjs:152" func="cancel() @ src/order-service.mjs:202"
-%% @bind E3 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="cancel() @ src/order-service.mjs:202"
+%% @bind B api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="buildApp() @ examples/order-payment/src/app.mjs:48" func="create() @ examples/order-payment/src/order-service.mjs:87"
+%% @bind C api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get() @ examples/order-payment/src/order-service.mjs:210"
+%% @bind F api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay() @ examples/order-payment/src/order-service.mjs:116"
+%% @bind G api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship() @ examples/order-payment/src/order-service.mjs:162"
+%% @bind I api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm() @ examples/order-payment/src/order-service.mjs:173"
+%% @bind L api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund() @ examples/order-payment/src/order-service.mjs:183"
+%% @bind D2 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired() @ examples/order-payment/src/order-service.mjs:152" func="cancel() @ examples/order-payment/src/order-service.mjs:202"
+%% @bind E3 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="cancel() @ examples/order-payment/src/order-service.mjs:202"
+%% @bind A none="旅程起点，没有接口调用"
+%% @bind C1 api="POST /api/orders" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind Z1 none="终态，没有任何写入"
+%% @bind D api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind D1 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind Z2 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired @ examples/order-payment/src/order-service.mjs:152"
+%% @bind E api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind E1 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind E2 api="POST /api/orders/:id/pay" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind Z3 api="POST /api/orders/:id/cancel" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="cancel @ examples/order-payment/src/order-service.mjs:202"
+%% @bind H api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind H1 none="示例里没有售后工单表，这条分支未实现"
+%% @bind Z4 none="同上，未实现，不假装有接口"
+%% @bind J api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind K none="终态，没有任何写入"
+%% @bind M api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind M1 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind Z5 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind N api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"

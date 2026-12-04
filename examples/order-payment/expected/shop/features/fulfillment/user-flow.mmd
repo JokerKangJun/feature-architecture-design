@@ -35,3 +35,19 @@ flowchart LR
   F3 --> F4
   F4 -->|"提交"| G3
   G3 -->|"异常：退款通道不可用"| G4
+
+%% ===== 形状绑定（每个形状一行，serve 的抽屉就吃这个）=====
+%% @bind E1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind E2 none="前端表单填运单号，不落库"
+%% @bind E3 api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind F1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="get @ examples/order-payment/src/order-service.mjs:210"
+%% @bind F2 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind F3 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind F4 none="前端表单填退款原因，随提交一起传"
+%% @bind G1 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind G2 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind G3 api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind G4 api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind E5 api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind E6 api="POST /api/orders/:id/ship" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind F5 api="POST /api/orders/:id/confirm" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"

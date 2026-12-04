@@ -27,3 +27,10 @@ stateDiagram-v2
     不允许从退款中直接发货或签收，也不允许退款中再发起退款。
     已支付之前的状态不由本功能写入，见订单支付功能的状态图。
   end note
+
+%% ===== 形状绑定（每个形状一行，serve 的抽屉就吃这个）=====
+%% @bind Paid api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind Shipped api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind Completed api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind Refunding api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind Refunded api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"

@@ -499,6 +499,7 @@ function renderFeature(node, activeClass, port) {
             <h2>${esc(c.label)}</h2>
             <span class="dim mono">${esc(c.file)}</span>
             <div class="spacer"></div>
+            <span class="ub-chip" data-unbound="${c.id}" hidden></span>
             <button class="btn" data-act="copy" data-target="src-${c.id}">复制 Mermaid</button>
             <button class="btn" data-act="svg" data-class="${c.id}">下载 SVG</button>
             <button class="btn" data-act="mode" data-class="${c.id}" aria-pressed="false">交互模式</button>
@@ -677,6 +678,10 @@ svg .lg-off{opacity:.15}
 .dw-node b{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 .dw-row{display:flex;gap:8px;font-size:12px;line-height:1.7}
 .dw-k{flex:0 0 58px;color:var(--dim);white-space:nowrap}
+.g.node.lg-unbound path,.g.node.lg-unbound rect,.g.node.lg-unbound polygon,.g.node.lg-unbound circle,.g.node.lg-unbound ellipse{stroke:#d97706!important;stroke-dasharray:5 3;stroke-width:1.6px!important}
+.ub-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;background:#fff7ed;color:#b45309;border:1px solid #fed7aa}
+.ub-chip[hidden]{display:none}
+.ub-chip button{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .dw-v{flex:1;min-width:0;word-break:break-word}
 .dw-v code{background:#eef1ee;border-radius:4px;padding:1px 5px;font-size:11.5px}
 .dw-none{color:#6b6f64;font-size:12px;background:#fafaf8;border:1px dashed var(--line);border-radius:8px;padding:12px}
@@ -853,7 +858,7 @@ ${body}
     } else {
       html.push('<div class="dw-sec"><h4>这个形状</h4><div class="dw-node"><b>' + esc2(label) + '</b>' +
         '<div class="dw-row"><span class="dw-k">绑定</span><span class="dw-v dim">未登记</span></div></div>' +
-        '<div class="dw-none">在 <code>' + esc2(pane.getAttribute('data-class')) + '</code> 对应的 .mmd 里补一行：<br/><code>%% @bind ' +
+        '<div class="dw-none"><b>这个形状没交代，属于不合格产物。</b><br/>在 <code>' + esc2(pane.getAttribute('data-class')) + '</code> 对应的 .mmd 里补一行：<br/><code>%% @bind ' +
         esc2(id) + ' api="POST /path" table="表名" stack="框架" func="函数名 @ 文件:行"</code></div></div>');
     }
     // 函数定位：绑定里没写文件行，就从证据包里按同名 handler 反查，不猜
@@ -877,6 +882,40 @@ ${body}
     document.getElementById('fad-drawer-title').textContent = label;
     document.getElementById('fad-drawer-body').innerHTML = html.join('');
     d.classList.add('open');
+  }
+  /** 判断一个形状算不算交代清楚：和 validate 用同一套标准 */
+  function bindOk(b){
+    if (!b) return false;
+    if (b.none && b.none.length) return true;
+    var has源 = (b.api && b.api.length) || (b.table && b.table.length);
+    return !!(has源 && b.stack && b.stack.length && b.func && b.func.length);
+  }
+  /** 没有绑定的形状打虚线并计数：一眼看到哪块没交代 */
+  function markUnbound(svg, pane){
+    var data = bindData(pane) || {};
+    var binds = data.bindings || {};
+    var miss = [];
+    Array.prototype.slice.call(svg.querySelectorAll('g.node')).forEach(function(g){
+      if (!bindOk(binds[mmdId(g)])) { g.classList.add('lg-unbound'); miss.push(nodeLabel(g)); }
+    });
+    var chip = pane.querySelector('[data-unbound]');
+    if (!chip) return;
+    if (!miss.length){ chip.hidden = true; chip.innerHTML = ''; return; }
+    chip.hidden = false;
+    chip.innerHTML = '<b>' + miss.length + ' 个形状没交代</b><button type="button">看是哪些</button>';
+    chip.querySelector('button').addEventListener('click', function(){
+      var btn = pane.querySelector('[data-act="mode"]');
+      if (btn && !pane.classList.contains('is-interactive')) btn.click();
+      var first = null;
+      Array.prototype.slice.call(svg.querySelectorAll('g.node.lg-unbound')).forEach(function(g){
+        g.classList.remove('lg-off'); if (!first) first = g;
+      });
+      if (first){
+        paintSingle(svg, first);
+        pane.__sel = first;
+        drawerForNode(pane, first);
+      }
+    });
   }
   /** 只亮这一个节点，别的全压暗：点谁就看谁 */
   function paintSingle(svg, target){
@@ -1031,6 +1070,10 @@ ${body}
       });
     }
     await renderDocs(); await renderAll();
+    Array.prototype.slice.call(document.querySelectorAll('.pane[data-class] .canvas svg')).forEach(function(svg){
+      var pane = svg.closest('.pane');
+      if (pane) markUnbound(svg, pane);
+    });
   })();
 })();
 </script>

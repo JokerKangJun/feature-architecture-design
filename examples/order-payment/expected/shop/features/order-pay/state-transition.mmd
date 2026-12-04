@@ -36,3 +36,12 @@ stateDiagram-v2
     已关闭与已退款是终态，任何迁移一律拒绝（ALLOWED_TRANSITIONS 表为空）。
     待支付之外的状态都不允许取消。
   end note
+
+%% ===== 形状绑定（每个形状一行，serve 的抽屉就吃这个）=====
+%% @bind Pending api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="create @ examples/order-payment/src/order-service.mjs:87"
+%% @bind Paid api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="pay @ examples/order-payment/src/order-service.mjs:116"
+%% @bind Closed api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="closeExpired @ examples/order-payment/src/order-service.mjs:152"
+%% @bind Shipped api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="ship @ examples/order-payment/src/order-service.mjs:162"
+%% @bind Refunding api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+%% @bind Completed api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
+%% @bind Refunded api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
