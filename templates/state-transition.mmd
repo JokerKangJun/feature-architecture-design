@@ -1,0 +1,17 @@
+%% 状态流转图模板
+%% 铁律：必须有 [*] 初态与至少一个 [*] 终态；每条边写"触发事件 / 守卫条件"；非法迁移不画，写进 note
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> CodeSent: 请求验证码 / 频率校验通过
+  CodeSent --> Verifying: 提交验证码
+  Verifying --> Idle: 验证码错误（剩余次数 > 0）
+  Verifying --> Locked: 连续失败 ≥ 5 次
+  Verifying --> Authenticated: 验证通过
+  Authenticated --> Idle: 主动登出 / refresh token 过期
+  Locked --> Idle: 锁定到期（15 分钟）
+  Authenticated --> [*]: 注销账号
+
+  note right of Locked
+    锁定期间一律拒绝，且不再消耗验证码次数；
+    解除锁定只由定时到期触发，不允许人工接口提前解锁。
+  end note
