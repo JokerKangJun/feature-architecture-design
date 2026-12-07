@@ -115,6 +115,7 @@ const spec = {
     'program-flowchart': 'program-flowchart.mmd',
     'state-transition-diagram': 'state-transition.mmd',
     'user-flow': 'user-flow.mmd',
+    'tech-pipeline': 'tech-pipeline.mmd',
     architecture: 'architecture.md',
   },
   notApplicable: {},

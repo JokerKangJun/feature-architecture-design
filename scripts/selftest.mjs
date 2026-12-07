@@ -332,7 +332,7 @@ async function main() {
     /\.drawer\{[^}]*position:fixed/.test(flow.html) && /\.drawer\{[^}]*translateX/.test(flow.html),
     '默认移出视口，静态模式不影响截图'
   );
-  check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 4, '只有四类产物');
+  check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 5, '只有五类产物');
 
   const legacy = await fetch(`${base}/?class=all&feature=shop`, { redirect: 'manual' });
   check('旧 all 链接自动跳转', legacy.status === 302 && String(legacy.headers.get('location')).includes('program-flowchart'), `status=${legacy.status}`);

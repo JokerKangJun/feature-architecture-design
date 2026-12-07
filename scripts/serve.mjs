@@ -34,6 +34,7 @@ const CLASSES = [
   { id: 'program-flowchart', label: '程序流程图', file: 'program-flowchart.mmd', kind: 'diagram' },
   { id: 'state-transition-diagram', label: '状态流转图', file: 'state-transition.mmd', kind: 'diagram' },
   { id: 'user-flow', label: '用户交互流转图', file: 'user-flow.mmd', kind: 'diagram' },
+  { id: 'tech-pipeline', label: '技术实现链路图', file: 'tech-pipeline.mmd', kind: 'diagram' },
   { id: 'architecture', label: '技术架构设计', file: 'architecture.md', kind: 'doc' },
 ];
 const CLASS_IDS = new Set(CLASSES.map((c) => c.id));

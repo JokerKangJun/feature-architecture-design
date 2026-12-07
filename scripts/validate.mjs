@@ -97,11 +97,13 @@ const diagrams = [
   { file: 'program-flowchart.mmd', label: '程序流程图', needDecision: true },
   { file: 'state-transition.mmd', label: '状态流转图', needState: true },
   { file: 'user-flow.mmd', label: '用户交互流转图', optional: true },
+  { file: 'tech-pipeline.mmd', label: '技术实现链路图', optional: true },
 ];
 
 for (const d of diagrams) {
   const p = path.join(DIR, d.file);
-  const naKey = d.file === 'user-flow.mmd' ? 'user-flow' : null;
+  const naKey =
+    d.file === 'user-flow.mmd' ? 'user-flow' : d.file === 'tech-pipeline.mmd' ? 'tech-pipeline' : null;
   if (!(await exists(p))) {
     if (d.optional) {
       if (naKey && notApplicable[naKey]) ok(d.label, `登记不适用：${notApplicable[naKey]}`);
@@ -153,7 +155,7 @@ const md = await read(mdPath);
 // 0. 形状绑定门禁：图里每一个形状都必须交代清楚它背后是什么
 //    这不是"建议"，是硬性要求——少一个就 FAIL，出图即返工。
 {
-  const DIAGRAMS = ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd'];
+  const DIAGRAMS = ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd'];
   let totalShapes = 0;
   const unbound = [];
   const partial = [];
@@ -217,7 +219,7 @@ const md = await read(mdPath);
   const funcOk = [];
   const funcNoFile = [];
   const apiInFile = new Set();
-  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd']) {
     const src = (await read(path.join(DIR, f))) || '';
     for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
       const attrs = {};
@@ -244,7 +246,7 @@ const md = await read(mdPath);
 
   // 接口：证据包路由 → 架构文档 → 该形状自己的函数所在文件，三处任一命中即可
   const bindApis = new Set();
-  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd']) {
     const src = (await read(path.join(DIR, f))) || '';
     for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
       for (const kv of m[1].matchAll(/(\w+)\s*=\s*"([^"]*)"/g)) {
