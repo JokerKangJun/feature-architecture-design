@@ -564,6 +564,8 @@ function renderFeature(node, activeClass, port) {
 
   return pageShell({
     title: `${node.title} · 规格架构`,
+    // 单页一律不许有内容区内滚动条：整页随浏览器滚，图要完整看得见。
+    view: 'single',
     body: `
     <header class="top">
       <a class="brand" href="/">规格 · 架构 <span class="dim">/ local</span></a>
@@ -595,9 +597,9 @@ function renderFeature(node, activeClass, port) {
   });
 }
 
-function pageShell({ title, body }) {
+function pageShell({ title, body, view = 'all' }) {
   return `<!doctype html>
-<html lang="zh-CN"><head>
+<html lang="zh-CN" data-view="${esc(view)}"><head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${esc(title)}</title>
@@ -624,10 +626,17 @@ code,.mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size
 .tab.empty i.nai{color:var(--dim)}
 .body{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:0;align-items:start}
 .main{padding:18px 22px 60px;min-width:0}
-.side{border-left:1px solid var(--line);padding:18px 18px 60px;font-size:13px}
+.side{border-left:1px solid var(--line);padding:18px 18px 60px;font-size:13px;min-width:0;overflow-wrap:anywhere}
+/* 内容区一律不出现内滚动条：整页随浏览器滚，图要完整看得见，不能被截断在框里。
+   这里显式写死，是给以后改 CSS 的人立的规矩——别再给 .canvas 加 max-height。
+   overflow 放开后 SVG 会按自身像素宽渲染，必须再把宽度按容器钳住，否则整页被撑出横向滚动条。 */
+html[data-view="single"] .canvas{max-height:none;overflow:visible}
+html[data-view="single"] .canvas svg{max-width:100%;width:100%;height:auto}
+html[data-view="single"] .side{max-height:none;overflow:visible}
+html[data-view="single"] .drawer-b{overflow-y:auto}
 .side h3{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600}
 .side ul{margin:0;padding-left:16px}
-.side li{margin:3px 0}
+.side li{margin:3px 0;overflow-wrap:anywhere;word-break:break-word}
 .wrap{max-width:980px;margin:0 auto;padding:24px 22px 80px}
 h2.sec{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:650;margin:10px 0 10px}
 .root-sec{margin:0 0 30px}
