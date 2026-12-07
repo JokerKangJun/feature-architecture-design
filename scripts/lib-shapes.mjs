@@ -18,7 +18,7 @@ function flowchartNodes(src) {
     while ((m = re.exec(t))) {
       const id = m[1];
       // 排除关键字误判
-      if (/^(subgraph|end|style|classDef|class|linkStyle|click|direction)$/.test(id)) continue;
+      if (/^(subgraph|end|style|classDef|class|linkStyle|click|direction|flowchart|graph)$/.test(id)) continue;
       // 形状后面的标签：到配对的闭括号为止（够用即可，取到 ] 或 ) 前）
       const rest = t.slice(m.index + m[0].length);
       const label = (rest.match(/^["']?([^\]\)\}\|"]{0,60})/) || [, ''])[1].trim();

@@ -11,7 +11,8 @@
     "program-flowchart": "program-flowchart.mmd",
     "state-transition-diagram": "state-transition.mmd",
     "user-flow": "user-flow.mmd",
-    "architecture": "architecture.md"
+    "architecture": "architecture.md",
+    "tech-pipeline": "tech-pipeline.mmd"
   },
   "notApplicable": {},
   "sourceText": "examples/order-payment（产品级反推）",
