@@ -60,7 +60,8 @@ function parseArgs(argv) {
   --roots <a,b>  同上，逗号分隔
   --port <N>     指定端口；--port 0 表示纯随机（自检用）
                  不传则默认复用上次的端口，端口还活着就沿用，不新起进程
-  --host <IP>    默认 127.0.0.1；0.0.0.0 会额外打印局域网地址
+  --host <IP>    默认 127.0.0.1 只监听本机；分享给同事要 --host 0.0.0.0 重启，
+                 只把链接里的 IP 换成自己的是连不上的（服务监听地址没变）
   --open         启动后用浏览器打开
   --force        忽略已在运行的实例，强制新起一个
   --kill-old     先关掉同目录的旧实例，再接管它的端口
@@ -1185,7 +1186,8 @@ const server = http.createServer(async (req, res) => {
       return send(
         res,
         200,
-        JSON.stringify({ root: ROOT, pid: process.pid, roots: slim, nodes: flat, features: flat }, (k, v) => (k === 'manifest' ? undefined : v), 2),
+        // host 必须上报：别的进程要靠它判断「这个端口上的实例监听的是不是我要的地址」
+        JSON.stringify({ root: ROOT, pid: process.pid, host: args.host, roots: slim, nodes: flat, features: flat }, (k, v) => (k === 'manifest' ? undefined : v), 2),
         'application/json; charset=utf-8'
       );
     }
@@ -1364,7 +1366,8 @@ async function probe(port) {
     if (!r.ok) return { mine: false, busy: true };
     const j = await r.json();
     if (Array.isArray(j?.nodes) && typeof j?.root === 'string') {
-      return { mine: true, root: j.root, pid: j.pid, roots: (j.roots || []).map((x) => x.dir), busy: true };
+      // host 一并取回：没有 host 字段的旧实例一律按回环算（它当时候印的就是 127.0.0.1 链接）
+      return { mine: true, root: j.root, pid: j.pid, host: typeof j?.host === 'string' ? j.host : '127.0.0.1', roots: (j.roots || []).map((x) => x.dir), busy: true };
     }
     return { mine: false, busy: true };
   } catch {
@@ -1381,25 +1384,57 @@ function isOurService(pr) {
   return ours.every((d) => pr.roots.includes(d));
 }
 
+/** 已有实例监听地址与本次请求不一致时返回实例的 host；一致或实例全网卡（怎么访问都通）返回 null */
+function hostMismatch(pr) {
+  const running = pr?.host || '127.0.0.1';
+  if (running === '0.0.0.0' || running === args.host) return null;
+  return running;
+}
+
+/**
+ * 复用守卫：已有实例只监听回环、这次要求 0.0.0.0 时，静默复用会让换绑白做——
+ * 打印回环 URL 假装成功，同事依旧连不上。这里明确拦下并给出怎么办，本进程退出、不动旧实例。
+ */
+function announceHostBlock(port, pid, runningHost) {
+  console.log(`\n✘ 换绑没有生效：端口 ${port} 上已有实例只监听 ${runningHost}，本次要 ${args.host}，已复用旧实例并退出。`);
+  console.log('  只把链接里的 IP 改成你自己的没用——服务的监听地址还是老地址，同事那边仍是连接被拒。');
+  console.log(`  要分享给同事：加 --kill-old 重启（命令保留 --host ${args.host}），重启后打印的局域网链接才是发给同事的。`);
+  console.log(`  旧实例 PID ${pid ?? '未知'}（本进程未改动它）。`);
+  process.exit(1);
+}
+
 const global = loadGlobal();
 let prevPort = null;
 
-function announceReuse(port, pid, startedAt) {
+function announceReuse(port, pid, startedAt, pr) {
   const base0 = `http://${args.host === '0.0.0.0' ? '127.0.0.1' : args.host}:${port}`;
   console.log(`\n✔ 复用已在运行的服务  ${base0}`);
   console.log(`  挂载产物根  ${ROOTS.size} 个`);
   for (const d of ROOTS.values()) console.log(`    · ${d}`);
   if (pid) console.log(`  进程        PID ${pid}（${startedAt || '启动时间未知'}）`);
   console.log(`  索引        ${base0}/`);
+  // 复用的实例全网卡监听时，把局域网链接一并打出来，省得用户回头再找
+  if ((pr?.host || '127.0.0.1') === '0.0.0.0') {
+    for (const ip of lanAddresses()) console.log(`  局域网      http://${ip}:${port}/  ← 发给同事用这个`);
+  }
   console.log('\n  没有新起进程，也没占用新端口。要重启请加 --force 或 --kill-old。\n');
   if (args.open) exec(`open "${base0}/"`);
   process.exit(0);
 }
 
+/** 命中已有实例先过 host 守卫再复用；host 对不上就拦下来说清楚，绝不静默吞掉换绑请求 */
+function reuseOrBlock(port, pr, startedAt) {
+  if (isOurService(pr)) {
+    const mismatch = hostMismatch(pr);
+    if (mismatch) announceHostBlock(port, pr.pid, mismatch);
+    announceReuse(port, pr.pid, startedAt, pr);
+  }
+}
+
 if (global && !args.force && !args.killOld && (args.port === null || args.port === global.port)) {
   if (alive(global.pid) || true) {
     const pr = await probe(global.port);
-    if (isOurService(pr)) announceReuse(global.port, pr.pid, global.startedAt);
+    reuseOrBlock(global.port, pr, global.startedAt);
     prevPort = global.port;
   }
 }
@@ -1436,10 +1471,10 @@ else {
 
 let actualPort = null;
 for (const p of [...new Set(candidates)]) {
-  // 端口被占但占它的正是我们这套根（记录文件丢了）→ 直接复用
+  // 端口被占但占它的正是我们这套根（记录文件丢了）→ 直接复用（host 守卫照走，防换绑被吞）
   if (!args.force && p !== 0) {
     const pr = await probe(p);
-    if (isOurService(pr)) announceReuse(p, pr.pid, '之前启动');
+    reuseOrBlock(p, pr, '之前启动');
   }
   const got = await tryListen(p);
   if (got !== null) {
@@ -1478,7 +1513,10 @@ console.log(`  资产        ${ROOTS.size} 个产物根 · ${products.length} �
 for (const d of ROOTS.values()) console.log(`    · ${d}`);
 console.log(`  端口        ${actualPort}（${String(prevPort) === String(actualPort) ? '沿用上次的' : '固定用这个'}，下次启动直接复用）`);
 if (args.host === '0.0.0.0') {
-  for (const ip of lanAddresses()) console.log(`  局域网      http://${ip}:${actualPort}/`);
+  for (const ip of lanAddresses()) console.log(`  局域网      http://${ip}:${actualPort}/  ← 发给同事用这个`);
+} else {
+  console.log('  分享给同事  现在只监听本机；把链接里的 IP 换成你自己的发给同事是连不上的，');
+  console.log('              要分享先停掉本服务，再 --host 0.0.0.0 重启（旧实例在跑需加 --kill-old）');
 }
 for (const n of nodes.slice(0, 10)) {
   console.log(`  · ${n.kind === 'product' ? '[产品]' : '  └ '} ${String(n.title).padEnd(16, ' ')} ${base}/?class=program-flowchart&feature=${encodeURIComponent(n.rel)}${ACTIVE_QS}`);
