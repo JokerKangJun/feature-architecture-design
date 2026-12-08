@@ -16,6 +16,15 @@ stateDiagram-v2
 %% @bind Refunded api="POST /api/orders/:id/refund" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund() @ examples/order-payment/src/order-service.mjs:183"
 %% @bind Closed api="POST /api/orders/:id/cancel" api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="cancel() @ examples/order-payment/src/order-service.mjs:202" func="closeExpired() @ examples/order-payment/src/order-service.mjs:152"
 
+%% ===== 形状说明（每个状态一行）=====
+%% @note Pending "订单已创建，等待买家支付"
+%% @note Paid "支付成功，等待卖家发货"
+%% @note Shipped "卖家已发货，等待买家签收"
+%% @note Completed "买家已签收，交易完成，仍可售后"
+%% @note Closed "订单已关闭，终态，不再允许支付、发货、退款"
+%% @note Refunding "退款处理中，只允许成功或回滚"
+%% @note Refunded "退款成功，终态"
+
 
   [*] --> Pending: 订单支付 / 创建订单成功
   Pending --> Paid: 订单支付 / 网关扣款成功

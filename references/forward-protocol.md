@@ -39,11 +39,11 @@ node <skill>/scripts/scaffold.mjs --dir docs/spec-arch --slug <slug> --title "<�
 node <skill>/scripts/scaffold.mjs --dir docs/spec-arch --slug <slug> --title "<功能名>" --mode forward --parent <product-slug>
 ```
 
-按 `templates/state-transition.mmd` 的密度写。每条边都要有事件，不许出现裸迁移。
+按 `templates/state-transition.mmd` 的密度写。每条边都要有事件，不许出现裸迁移。状态用 `state "中文名" as Id` 声明别名，画布不要只剩英文 id；每个状态在文件末尾写一行 `%% @note <id> "这个状态是什么意思"`。
 
 ## 第 4 步：写程序流程图
 
-按 `templates/program-flowchart.mmd`：主流程一条线，判定带否决分支，终点标 `[结束：xxx]`，至少一条异常路径。
+按 `templates/program-flowchart.mmd`：主流程一条线，判定带否决分支，终点标 `[结束：xxx]`，至少一条异常路径。每个形状都要写 `%% @note <id> "这一步做什么、产出什么、失败怎么办"`；正推没有代码，`@bind` 不强制，但职责说明不能省。
 
 判定节点优先对齐第 2 步的状态迁移条件，保持两图一致。
 

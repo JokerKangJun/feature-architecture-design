@@ -45,3 +45,12 @@ stateDiagram-v2
 %% @bind Refunding api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
 %% @bind Completed api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="confirm @ examples/order-payment/src/order-service.mjs:173"
 %% @bind Refunded api="GET /api/orders/:id" table="Order（内存仓储）" stack="Node 18 原生 http · 无框架" func="refund @ examples/order-payment/src/order-service.mjs:183"
+
+%% ===== 形状说明（每个状态一行）=====
+%% @note Pending "订单已创建、库存已占用，等待买家支付"
+%% @note Paid "支付成功，等待卖家发货"
+%% @note Shipped "卖家已发货，等待买家签收"
+%% @note Completed "买家已签收，交易完成，仍可发起售后退款"
+%% @note Closed "订单已关闭：超时、取消或支付失败达上限，终态"
+%% @note Refunding "退款已发起，等待网关结果，不允许停留"
+%% @note Refunded "退款成功，终态，不再允许任何迁移"

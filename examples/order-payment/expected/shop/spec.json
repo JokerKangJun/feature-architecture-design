@@ -6,13 +6,12 @@
   "kind": "product",
   "mode": "forward",
   "parent": null,
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-08",
   "artifacts": {
     "program-flowchart": "program-flowchart.mmd",
     "state-transition-diagram": "state-transition.mmd",
     "user-flow": "user-flow.mmd",
-    "architecture": "architecture.md",
-    "tech-pipeline": "tech-pipeline.mmd"
+    "architecture": "architecture.md"
   },
   "notApplicable": {},
   "sourceText": "examples/order-payment（产品级反推）",
@@ -40,12 +39,17 @@
       "note": "业务线证据"
     }
   ],
-  "version": "20261204-212421",
+  "version": "20261208-170510",
   "revisions": [
     {
       "version": "20261204-212421",
       "at": "2026-12-04T13:24:21.828Z",
       "note": "初版示例产物"
+    },
+    {
+      "version": "20261208-170510",
+      "at": "2026-12-08T09:05:10.471Z",
+      "note": "补每个形状的 @note 说明"
     }
   ]
 }

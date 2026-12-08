@@ -153,6 +153,20 @@ async function main() {
         (id) => `%% @bind ${id} none="正推示例，代码未落地"`
       ),
       '',
+      '%% 每个形状都要有一句职责说明，抽屉的第一段就是它',
+      '%% @note A "用户提交导出参数"',
+      '%% @note B "校验筛选条件与列选择"',
+      '%% @note B1 "参数不合法时返回 400"',
+      '%% @note Z1 "参数被拒，导出未开始"',
+      '%% @note C "检查行数是否超过上限"',
+      '%% @note C1 "行数超限时拒绝并提示缩小范围"',
+      '%% @note Z2 "数据量过大，导出未开始"',
+      '%% @note D "异步生成导出文件"',
+      '%% @note E "检查文件是否生成成功"',
+      '%% @note E1 "生成失败时标记任务失败"',
+      '%% @note Z3 "生成失败，提示稍后重试"',
+      '%% @note F "文件生成完成，可下载"',
+      '',
     ].join('\n')
   );
   await fs.writeFile(
@@ -176,6 +190,11 @@ async function main() {
       '  end note',
       '',
       ...['Idle','Running','Done','Failed'].map((id) => `%% @bind ${id} none="正推示例，代码未落地"`),
+      '',
+      '%% @note Idle "还没有导出任务，等待用户提交"',
+      '%% @note Running "任务正在生成文件"',
+      '%% @note Done "文件已生成，等待下载或过期清理"',
+      '%% @note Failed "生成失败，可重试"',
       '',
     ].join('\n')
   );
@@ -265,6 +284,75 @@ async function main() {
   const v4 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', path.join(D, 'export')]);
   check('validate 独立功能（N/A 登记）', v4.status === 0, '缺交互图但有登记，不算硬伤');
 
+  // 5.0 说明与命名门禁：缺 @note 只警告；悬空/重复 @note、同 id 多标签、状态 id 重复声明必须 FAIL
+  const copyExport = async (name) => {
+    const dst = path.join(D, name);
+    await fs.rm(dst, { recursive: true, force: true });
+    await fs.cp(path.join(D, 'export'), dst, { recursive: true });
+    return dst;
+  };
+  const editFile = async (dir, file, fn) => {
+    const p = path.join(dir, file);
+    await fs.writeFile(p, fn(await fs.readFile(p, 'utf8')));
+  };
+  // validate 的输出带 ANSI 颜色，断言前先剥掉，否则 WARN/FAIL 后面隔着转义码匹配不上
+  const plainOut = (s) => String(s || '').replace(/\x1b\[[0-9;]*m/g, '');
+
+  const noteMissDir = await copyExport('.note-missing');
+  await editFile(noteMissDir, 'program-flowchart.mmd', (s) => s.split('\n').filter((l) => !/^%%\s*@note\s+C\b/.test(l)).join('\n'));
+  const vNoteMiss = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', noteMissDir]);
+  const vNoteMissOut = plainOut(vNoteMiss.stdout);
+  check(
+    '缺 @note 只警告不误杀',
+    vNoteMiss.status === 0 && /WARN\s+形状说明/.test(vNoteMissOut),
+    (vNoteMissOut.match(/WARN\s+形状说明[^\n]*/) || ['没提示'])[0].trim().slice(0, 56)
+  );
+  await fs.rm(noteMissDir, { recursive: true, force: true });
+
+  const noteGhostDir = await copyExport('.note-ghost');
+  await editFile(noteGhostDir, 'program-flowchart.mmd', (s) => s + '\n%% @note GHOST "指向了不存在的形状"\n');
+  const vNoteGhost = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', noteGhostDir]);
+  const vNoteGhostOut = plainOut(vNoteGhost.stdout);
+  check(
+    '悬空 @note 必须 FAIL',
+    vNoteGhost.status !== 0 && /FAIL\s+形状说明/.test(vNoteGhostOut),
+    (vNoteGhostOut.match(/FAIL\s+形状说明[^\n]*/) || ['没拦住'])[0].trim().slice(0, 56)
+  );
+  await fs.rm(noteGhostDir, { recursive: true, force: true });
+
+  const dupNoteDir = await copyExport('.note-dup');
+  await editFile(dupNoteDir, 'program-flowchart.mmd', (s) => s + '\n%% @note C "又写了一条说明"\n');
+  const vDupNote = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', dupNoteDir]);
+  const vDupNoteOut = plainOut(vDupNote.stdout);
+  check(
+    '同一形状重复 @note 必须 FAIL',
+    vDupNote.status !== 0 && /FAIL\s+形状说明/.test(vDupNoteOut),
+    (vDupNoteOut.match(/FAIL\s+形状说明[^\n]*/) || ['没拦住'])[0].trim().slice(0, 56)
+  );
+  await fs.rm(dupNoteDir, { recursive: true, force: true });
+
+  const dupAliasDir = await copyExport('.state-dup');
+  await editFile(dupAliasDir, 'state-transition.mmd', (s) => s.replace('  state "空闲" as Idle', '  state "空闲" as Idle\n  state "另一个空闲" as Idle'));
+  const vDupAlias = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', dupAliasDir]);
+  const vDupAliasOut = plainOut(vDupAlias.stdout);
+  check(
+    '状态 id 重复声明必须 FAIL',
+    vDupAlias.status !== 0 && /FAIL\s+节点命名/.test(vDupAliasOut),
+    (vDupAliasOut.match(/FAIL\s+节点命名[^\n]*/) || ['没拦住'])[0].trim().slice(0, 56)
+  );
+  await fs.rm(dupAliasDir, { recursive: true, force: true });
+
+  const labelClashDir = await copyExport('.label-clash');
+  await editFile(labelClashDir, 'program-flowchart.mmd', (s) => s.replace('  B -- 是 --> C{"行数超过 10 万?"}', '  B -- 是 --> C{"行数超过 10 万?"}\n  C{"另一个判定"}'));
+  const vLabelClash = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', labelClashDir]);
+  const vLabelClashOut = plainOut(vLabelClash.stdout);
+  check(
+    '同一 id 两个标签必须 FAIL',
+    vLabelClash.status !== 0 && /FAIL\s+节点命名/.test(vLabelClashOut),
+    (vLabelClashOut.match(/FAIL\s+节点命名[^\n]*/) || ['没拦住'])[0].trim().slice(0, 56)
+  );
+  await fs.rm(labelClashDir, { recursive: true, force: true });
+
   // 5.1 反向用例：只要有一个形状没绑定，就必须 FAIL——这条是硬性门禁，不能退化成警告
   const badDir = path.join(D, '.bad-bind');
   await fs.rm(badDir, { recursive: true, force: true });
@@ -279,7 +367,7 @@ async function main() {
   badSpec.mode = 'reverse';
   await fs.writeFile(path.join(badDir, 'spec.json'), JSON.stringify(badSpec, null, 2) + '\n');
   const v5 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', badDir]);
-  const v5out = String(v5.stdout || '');
+  const v5out = plainOut(v5.stdout);
   // 5.2 正推产物（代码没落地）不强制绑定：把 @bind 全删掉也必须通过
   const fwdDir = path.join(D, '.fwd-nobind');
   await fs.rm(fwdDir, { recursive: true, force: true });
@@ -292,7 +380,7 @@ async function main() {
     await fs.writeFile(path.join(fwdDir, f), t.split('\n').filter((l) => !/^%%\s*@bind/.test(l)).join('\n'));
   }
   const v6 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', fwdDir]);
-  const v6out = String(v6.stdout || '');
+  const v6out = plainOut(v6.stdout);
   check('正推产物不强制绑定', v6.status === 0 && /正推产物/.test(v6out), (v6out.match(/PASS\s+形状绑定[^\n]*/) || ['没走正推分支'])[0].trim().slice(0, 46));
   await fs.rm(fwdDir, { recursive: true, force: true });
 
@@ -327,12 +415,23 @@ async function main() {
   );
   check('页面显示版本号', /版本\s*\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}/.test(flow.html), (flow.html.match(/版本[^<]{0,26}/) || ['没显示'])[0]);
   check('抽屉绑定数据已内嵌', flow.html.includes('id="bind-program-flowchart"') && flow.html.includes('"bindings"'), '图例点击可查接口');
+  check('抽屉说明数据已内嵌', flow.html.includes('id="bind-program-flowchart"') && flow.html.includes('"notes"'), '@note 可用于解释每一步');
+  check(
+    '抽屉解释型文案已内置',
+    flow.html.includes('这段在讲什么') && flow.html.includes('在流程里的位置') && flow.html.includes('起点标记') && flow.html.includes('结束标记'),
+    '不是只报“没交代”'
+  );
+  check(
+    '长文本不撑破布局',
+    flow.html.includes('overflow-wrap:anywhere') && /\.side\{[^}]*min-width:0/.test(flow.html) && /\.canvas\{[^}]*overflow-x:auto/.test(flow.html),
+    '路径/函数名换行，画布自己滚'
+  );
   check(
     '抽屉默认不占空间',
     /\.drawer\{[^}]*position:fixed/.test(flow.html) && /\.drawer\{[^}]*translateX/.test(flow.html),
     '默认移出视口，静态模式不影响截图'
   );
-  check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 5, '只有五类产物');
+  check('没有全览 tab', !flow.html.includes('全览') && (flow.html.match(/class="tab [^"]*"/g) || []).length === 4, '只有四类产物');
 
   const legacy = await fetch(`${base}/?class=all&feature=shop`, { redirect: 'manual' });
   check('旧 all 链接自动跳转', legacy.status === 302 && String(legacy.headers.get('location')).includes('program-flowchart'), `status=${legacy.status}`);

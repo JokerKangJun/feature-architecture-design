@@ -97,13 +97,11 @@ const diagrams = [
   { file: 'program-flowchart.mmd', label: '程序流程图', needDecision: true },
   { file: 'state-transition.mmd', label: '状态流转图', needState: true },
   { file: 'user-flow.mmd', label: '用户交互流转图', optional: true },
-  { file: 'tech-pipeline.mmd', label: '技术实现链路图', optional: true },
 ];
 
 for (const d of diagrams) {
   const p = path.join(DIR, d.file);
-  const naKey =
-    d.file === 'user-flow.mmd' ? 'user-flow' : d.file === 'tech-pipeline.mmd' ? 'tech-pipeline' : null;
+  const naKey = d.file === 'user-flow.mmd' ? 'user-flow' : null;
   if (!(await exists(p))) {
     if (d.optional) {
       if (naKey && notApplicable[naKey]) ok(d.label, `登记不适用：${notApplicable[naKey]}`);
@@ -152,27 +150,38 @@ for (const d of diagrams) {
 const mdPath = path.join(DIR, 'architecture.md');
 const md = await read(mdPath);
 
-// 0. 形状绑定门禁：图里每一个形状都必须交代清楚它背后是什么
-//    这不是"建议"，是硬性要求——少一个就 FAIL，出图即返工。
+// 0. 形状绑定与说明门禁：图里每一个形状都必须交代清楚它背后是什么、自己在流程里做什么
+//    @bind 在反推里是硬性要求；@note 是抽屉解释的来源，所有产物都应有，缺了先警告再交付前补齐。
 {
-  const DIAGRAMS = ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd'];
+  const DIAGRAMS = ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd'];
   let totalShapes = 0;
   const unbound = [];
   const partial = [];
   const dangling = [];
+  const missingNotes = [];
+  const danglingNotes = [];
+  const duplicateNotes = [];
+  const conflicts = [];
+  const duplicateAliases = [];
   for (const f of DIAGRAMS) {
     const src = await read(path.join(DIR, f));
     if (!src) continue;
     const idx = shapeIndex(src);
+    const tag = f.replace('.mmd', '');
     totalShapes += idx.nodes.size;
     for (const [id, n] of idx.nodes) {
       const gaps = bindGaps(n.binds);
-      if (!gaps.length) continue;
-      const tag = f.replace('.mmd', '');
-      if (gaps[0] === '没有任何 @bind') unbound.push(`${tag}.${id}`);
-      else partial.push(`${tag}.${id}（${gaps.join('/')}）`);
+      if (gaps.length) {
+        if (gaps[0] === '没有任何 @bind') unbound.push(`${tag}.${id}`);
+        else partial.push(`${tag}.${id}（${gaps.join('/')}）`);
+      }
+      if (!n.note) missingNotes.push(`${tag}.${id}`);
     }
-    for (const d of idx.dangling) dangling.push(`${f.replace('.mmd', '')}.${d}`);
+    for (const d of idx.dangling) dangling.push(`${tag}.${d}`);
+    for (const d of idx.danglingNotes) danglingNotes.push(`${tag}.${d}`);
+    for (const d of idx.duplicateNotes) duplicateNotes.push(`${tag}.${d.id}`);
+    for (const d of idx.conflicts) conflicts.push(`${tag}.${d.id}（${d.first} / ${d.second}）`);
+    for (const d of idx.duplicateAliases) duplicateAliases.push(`${tag}.${d.id}（${d.first} / ${d.second}）`);
   }
   // 反推有代码可回指，必须绑；正推代码还没写，绑不出来是正常的，不拦
   const needBind = ['reverse', 'both'].includes(String(spec?.mode || 'forward'));
@@ -193,6 +202,15 @@ const md = await read(mdPath);
     ok('形状绑定', `${totalShapes} 个形状全部交代清楚`);
   }
   if (dangling.length) fail('形状绑定', `@bind 指向图里没有的形状：${[...new Set(dangling)].join('、')}`);
+  if (missingNotes.length) {
+    warn('形状说明', `${missingNotes.length}/${totalShapes} 个形状缺 @note，抽屉会少了“这一步做什么”：${missingNotes.slice(0, 10).join('、')}${missingNotes.length > 10 ? ' 等' : ''}`);
+  } else if (totalShapes) {
+    ok('形状说明', `${totalShapes} 个形状都有 @note`);
+  }
+  if (danglingNotes.length) fail('形状说明', `@note 指向图里没有的形状：${[...new Set(danglingNotes)].join('、')}`);
+  if (duplicateNotes.length) fail('形状说明', `同一形状写了多条 @note，抽屉只会保留最后一条：${[...new Set(duplicateNotes)].join('、')}`);
+  if (conflicts.length) fail('节点命名', `同一个 id 被赋予了不同标签，抽屉会串台：${conflicts.join('、')}`);
+  if (duplicateAliases.length) fail('节点命名', `stateDiagram 里同一个状态 id 重复声明，mermaid 会合并成跨分组节点：${duplicateAliases.join('、')}`);
 }
 
 // 图例绑定可追溯：接口要能在证据包/架构文档/源码里找到；函数要能按 file:line 真读出这个名字
@@ -219,7 +237,7 @@ const md = await read(mdPath);
   const funcOk = [];
   const funcNoFile = [];
   const apiInFile = new Set();
-  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd']) {
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
     const src = (await read(path.join(DIR, f))) || '';
     for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
       const attrs = {};
@@ -246,7 +264,7 @@ const md = await read(mdPath);
 
   // 接口：证据包路由 → 架构文档 → 该形状自己的函数所在文件，三处任一命中即可
   const bindApis = new Set();
-  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd', 'tech-pipeline.mmd']) {
+  for (const f of ['program-flowchart.mmd', 'state-transition.mmd', 'user-flow.mmd']) {
     const src = (await read(path.join(DIR, f))) || '';
     for (const m of src.matchAll(/%%\s*@bind\s+[\w.:-]+\s+(.+)$/gm)) {
       for (const kv of m[1].matchAll(/(\w+)\s*=\s*"([^"]*)"/g)) {

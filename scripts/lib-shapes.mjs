@@ -1,6 +1,7 @@
 /**
- * 形状索引：从 .mmd 里抽出"每一个具体形状"的 id 与标签，并把 %% @bind 的绑定挂上去。
+ * 形状索引：从 .mmd 里抽出"每一个具体形状"的 id、标签、@note 与 @bind。
  * validate 与 serve 用同一套解析，避免"体检说绑了、页面上却是未登记"。
+ * 同时暴露三类结构错误：@bind/@note 悬空、同 id 多标签、状态 id 重复声明。
  */
 
 const SHAPE_HEAD = '(\\[\\[|\\[\\(|\\[\\/|\\(\\[|\\(\\(|\\{\\{|\\[|\\(|\\{)'; // 各种形状开括号
@@ -9,6 +10,7 @@ const SHAPE_HEAD = '(\\[\\[|\\[\\(|\\[\\/|\\(\\[|\\(\\(|\\{\\{|\\[|\\(|\\{)'; //
 function flowchartNodes(src) {
   const out = new Map();
   const defs = [];
+  const conflicts = [];
   for (const line of src.split('\n')) {
     const t = line.trim();
     if (!t || t.startsWith('%%') || t.startsWith('subgraph') || /^end\b/.test(t)) continue;
@@ -18,24 +20,35 @@ function flowchartNodes(src) {
     while ((m = re.exec(t))) {
       const id = m[1];
       // 排除关键字误判
-      if (/^(subgraph|end|style|classDef|class|linkStyle|click|direction|flowchart|graph)$/.test(id)) continue;
+      if (/^(subgraph|end|style|classDef|class|linkStyle|click|direction)$/.test(id)) continue;
       // 形状后面的标签：到配对的闭括号为止（够用即可，取到 ] 或 ) 前）
       const rest = t.slice(m.index + m[0].length);
-      const label = (rest.match(/^["']?([^\]\)\}\|"]{0,60})/) || [, ''])[1].trim();
+      const label = cleanLabel((rest.match(/^["']?([^\]\)\}\|"]{0,60})/) || [, ''])[1]);
       defs.push({ id, label });
     }
   }
-  for (const d of defs) if (!out.has(d.id)) out.set(d.id, d.label);
-  // 标签统一成人类可读：去掉 <br/> 与包裹的引号
-  for (const [k, v] of out) out.set(k, cleanLabel(v));
-  return out;
+  for (const d of defs) {
+    if (!out.has(d.id)) out.set(d.id, d.label);
+    else if (d.label && out.get(d.id) && d.label !== out.get(d.id)) {
+      conflicts.push({ id: d.id, first: out.get(d.id), second: d.label });
+    }
+  }
+  return { nodes: out, conflicts };
 }
 
 /** stateDiagram-v2 的状态名（排除 [*]） */
 function stateNodes(src) {
   const out = new Map();
   const alias = new Map();
-  for (const m of src.matchAll(/^\s*state\s+"([^"]+)"\s+as\s+([A-Za-z_][\w-]*)/gm)) alias.set(m[2], m[1]);
+  const aliasDecls = new Map();
+  const duplicateAliases = [];
+  for (const m of src.matchAll(/^\s*state\s+"([^"]+)"\s+as\s+([A-Za-z_][\w-]*)/gm)) {
+    const id = m[2];
+    const label = m[1];
+    if (aliasDecls.has(id)) duplicateAliases.push({ id, first: aliasDecls.get(id), second: label });
+    else aliasDecls.set(id, label);
+    alias.set(id, label);
+  }
   for (const line of src.split('\n')) {
     const t = line.trim();
     if (!t || t.startsWith('%%') || t.startsWith('note') || /^end\b/.test(t)) continue;
@@ -52,7 +65,7 @@ function stateNodes(src) {
       if (!out.has(s)) out.set(s, cleanLabel(alias.get(s) || s));
     });
   }
-  return out;
+  return { nodes: out, duplicateAliases };
 }
 
 function cleanLabel(s) {
@@ -69,10 +82,11 @@ export function diagramKind(src) {
   return 'other';
 }
 
-/** 返回 Map<id, {label, binds:{api:[],table:[],stack:[],func:[],none:[]}}> */
+/** 返回 Map<id, {label, note, binds:{api:[],table:[],stack:[],func:[],none:[]}}> */
 export function shapeIndex(src) {
   const kind = diagramKind(src);
-  const nodes = kind === 'state' ? stateNodes(src) : kind === 'flow' ? flowchartNodes(src) : new Map();
+  const parsed = kind === 'state' ? stateNodes(src) : kind === 'flow' ? flowchartNodes(src) : { nodes: new Map(), conflicts: [], duplicateAliases: [] };
+  const nodes = parsed.nodes;
   const binds = new Map();
   for (const m of src.matchAll(/%%\s*@bind\s+([\w.:-]+)\s+(.+)$/gm)) {
     const id = m[1];
@@ -83,13 +97,32 @@ export function shapeIndex(src) {
     }
     binds.set(id, kv);
   }
+  const notes = new Map();
+  const duplicateNotes = [];
+  for (const m of src.matchAll(/%%\s*@note\s+([\w.:-]+)\s+(.+)$/gm)) {
+    const id = m[1];
+    const text = m[2].replace(/^["'「]|["'」]$/g, '').trim();
+    if (notes.has(id)) duplicateNotes.push({ id, first: notes.get(id), second: text });
+    else notes.set(id, text);
+  }
   const out = new Map();
   for (const [id, label] of nodes) {
-    out.set(id, { label, binds: binds.get(id) || null });
+    out.set(id, { label, note: notes.get(id) || '', binds: binds.get(id) || null });
   }
-  // @bind 指向了图里不存在的 id：单独暴露，validate 要报
+  // @bind / @note 指向了图里不存在的 id：单独暴露，validate 要报
   const dangling = [...binds.keys()].filter((k) => !nodes.has(k));
-  return { kind, nodes: out, dangling, binds };
+  const danglingNotes = [...notes.keys()].filter((k) => !nodes.has(k));
+  return {
+    kind,
+    nodes: out,
+    dangling,
+    binds,
+    notes,
+    danglingNotes,
+    duplicateNotes,
+    conflicts: parsed.conflicts || [],
+    duplicateAliases: parsed.duplicateAliases || [],
+  };
 }
 
 /** 一个节点是否算"交代清楚了"：要么 none，要么 stack+func 齐全 */

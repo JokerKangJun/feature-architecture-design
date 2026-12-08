@@ -1,6 +1,13 @@
 %% 状态流转图模板
 %% 铁律：必须有 [*] 初态与至少一个 [*] 终态；每条边写"触发事件 / 守卫条件"；非法迁移不画，写进 note
+%% 状态 id 可以英文，但必须用 state "中文名" as Idle 让画布显示中文；每个状态写 %% @note
 stateDiagram-v2
+  state "空闲" as Idle
+  state "验证码已发送" as CodeSent
+  state "验证中" as Verifying
+  state "已锁定" as Locked
+  state "已认证" as Authenticated
+
   [*] --> Idle
   Idle --> CodeSent: 请求验证码 / 频率校验通过
   CodeSent --> Verifying: 提交验证码
@@ -15,3 +22,9 @@ stateDiagram-v2
     锁定期间一律拒绝，且不再消耗验证码次数；
     解除锁定只由定时到期触发，不允许人工接口提前解锁。
   end note
+
+%% @note Idle "尚未请求验证码，允许发起登录"
+%% @note CodeSent "验证码已发送，等待用户提交"
+%% @note Verifying "正在校验验证码与失败次数"
+%% @note Locked "连续失败达到阈值，15 分钟内拒绝登录"
+%% @note Authenticated "已通过验证，允许进入应用"
