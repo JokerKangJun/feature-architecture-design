@@ -466,8 +466,27 @@ function legendHtml(classId, src) {
   return `<div class="legend"><span class="lg-h">图例 <span class="dim">· 静态展示；开「交互模式」后点图中任意一个形状，查它调的接口、表与函数</span></span>${cells}</div>`;
 }
 
-function renderFeature(node, activeClass, port) {
+/** 单页视图：只留产物本身；图只渲染 SVG，文档只留正文与目录，渲染沿用 pageShell 里的脚本。 */
+function renderFocus(node, activeClass) {
+  const c = CLASSES.find((x) => x.id === activeClass);
+  const src = node.artifacts[activeClass];
+  const focusBody = !src
+    ? '<div class="missing">该产物不存在</div>'
+    : c.kind === 'diagram'
+    ? `<pre class="mermaid" id="mmd-${activeClass}">${esc(src)}</pre>`
+    : `<div class="doc-layout"><article class="doc" id="doc-${activeClass}"></article>
+       <aside class="toc" id="toc-${activeClass}"></aside></div>
+       <script type="application/json" id="md-${activeClass}">${JSON.stringify(src).replace(/<\/script/gi, '<\\/script')}</script>`;
+  return pageShell({
+    title: `${node.title} · ${c ? c.label : '规格架构'}`,
+    view: 'focus',
+    body: `<div class="focus-wrap">${focusBody}</div>`
+  });
+}
+
+function renderFeature(node, activeClass, port, focus = false) {
   const [modeText, modeColor, modeBg] = badgeMode(node.manifest.mode);
+  if (focus) return renderFocus(node, activeClass);
   const tabs = [...CLASSES]
     .map((c) => {
       const present = Boolean(node.artifacts[c.id]);
@@ -505,6 +524,7 @@ function renderFeature(node, activeClass, port) {
             <span class="ub-chip" data-unbound="${c.id}" hidden></span>
             <button class="btn" data-act="copy" data-target="src-${c.id}">复制 Mermaid</button>
             <button class="btn" data-act="svg" data-class="${c.id}">下载 SVG</button>
+            <button class="btn" data-act="focus" data-class="${c.id}">在新标签页中单独打开</button>
             <button class="btn" data-act="mode" data-class="${c.id}" aria-pressed="false">交互模式</button>
           </div>
           <div class="canvas" data-canvas="${c.id}"><pre class="mermaid" id="mmd-${c.id}">${esc(src)}</pre></div>
@@ -516,7 +536,7 @@ function renderFeature(node, activeClass, port) {
           <details class="src" id="src-${c.id}"><summary>查看 Mermaid 源码</summary><pre>${esc(src)}</pre></details>
         </section>`
       : `<section class="pane" data-class="${c.id}">
-          <div class="pane-h"><h2>${esc(c.label)}</h2><span class="dim mono">${esc(c.file)}</span></div>
+          <div class="pane-h"><h2>${esc(c.label)}</h2><span class="dim mono">${esc(c.file)}</span><div class="spacer"></div><button class="btn" data-act="focus" data-class="${c.id}">在新标签页中单独打开</button></div>
           <div class="doc-layout">
             <article class="doc" id="doc-${c.id}"></article>
             <aside class="toc" id="toc-${c.id}"><div class="toc-h">目录</div></aside>
@@ -635,6 +655,12 @@ html[data-view="single"] .canvas{max-height:none;overflow:visible}
 html[data-view="single"] .canvas svg{max-width:100%;width:100%;height:auto}
 html[data-view="single"] .side{max-height:none;overflow:visible}
 html[data-view="single"] .drawer-b{overflow-y:auto}
+/* 单页视图：只展示产物本身，宽度 61.8% 水平居中，没有导航、侧栏与操作按钮 */
+html[data-view="focus"] body{background:#fff}
+html[data-view="focus"] .focus-wrap{width:61.8%;margin:4vh auto}
+html[data-view="focus"] .focus-wrap pre.mermaid{margin:0}
+html[data-view="focus"] .focus-wrap svg{display:block;width:100%;height:auto}
+html[data-view="focus"] .focus-wrap .doc{max-width:none}
 .side h3{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600}
 .side ul{margin:0;padding-left:16px}
 .side li{margin:3px 0;overflow-wrap:anywhere;word-break:break-word}
@@ -692,19 +718,17 @@ svg .lg-hit{filter:drop-shadow(0 0 3px rgba(180,66,42,.7))}
 svg .lg-off{opacity:.15}
 .pane.is-interactive svg g.node{cursor:pointer}
 .btn[aria-pressed="true"]{border-color:#c7dccd;background:#eaf2ec;color:var(--accent)}
-.drawer{position:fixed;top:0;right:0;height:100vh;width:400px;max-width:92vw;background:#fff;border-left:1px solid var(--line);box-shadow:-18px 0 40px rgba(20,25,22,.10);transform:translateX(103%);transition:transform .22s ease;z-index:60;display:flex;flex-direction:column}
+.drawer{position:fixed;top:0;right:0;height:100vh;width:600px;max-width:92vw;background:#fff;border-left:1px solid var(--line);box-shadow:-18px 0 40px rgba(20,25,22,.10);transform:translateX(103%);transition:transform .22s ease;z-index:60;display:flex;flex-direction:column}
 .drawer.open{transform:none}
 .drawer-h{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line)}
 .drawer-h h3{margin:0;font-size:14px;font-weight:650}
 .drawer-x{margin-left:auto;border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:var(--dim);padding:0 2px}
 .drawer-x:hover{color:var(--fg)}
-.drawer-b{overflow:auto;padding:4px 0 28px}
-.dw-sec{padding:12px 18px 4px}
-.dw-sec h4{margin:6px 0 9px;font-size:11.5px;letter-spacing:.4px;color:var(--dim);font-weight:600}
-.dw-node{background:#fbfcfb;border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:8px}
-.dw-node b{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-.dw-row{display:flex;gap:8px;font-size:12px;line-height:1.7}
-.dw-k{flex:0 0 58px;color:var(--dim);white-space:nowrap}
+.drawer-b{overflow:auto;padding:0 0 24px}
+.dw-list{margin:0;padding:0;list-style:none}
+.dw-list li{display:flex;gap:16px;align-items:baseline;padding:12px 20px;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.65}
+.dw-list li:last-child{border-bottom:0}
+.dw-k{flex:0 0 66px;color:var(--dim);white-space:nowrap}
 .g.node.lg-unbound path,.g.node.lg-unbound rect,.g.node.lg-unbound polygon,.g.node.lg-unbound circle,.g.node.lg-unbound ellipse{stroke:#d97706!important;stroke-dasharray:5 3;stroke-width:1.6px!important}
 .ver{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font-size:13px}
 .ver-tag{padding:2px 10px;border-radius:999px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;font-variant-numeric:tabular-nums}
@@ -717,13 +741,11 @@ svg .lg-off{opacity:.15}
 .ub-chip button{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .dw-v{flex:1;min-width:0;word-break:break-word}
 .dw-v code{background:#eef1ee;border-radius:4px;padding:1px 5px;font-size:11.5px}
-.dw-none{color:#6b6f64;font-size:12px;background:#fafaf8;border:1px dashed var(--line);border-radius:8px;padding:12px}
-.dw-route{font-size:12px;display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px dotted var(--line)}
-.dw-route:last-child{border-bottom:0}
-.dw-m{flex:0 0 44px;color:var(--accent);font-weight:600}
-.dw-src{margin-left:auto;color:var(--dim);font-size:11px;white-space:nowrap}
-.dw-api{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:3px}
-.dw-api:last-child{margin-bottom:0}
+.dw-none{color:#8b8b8b}
+.dw-src{display:block;color:var(--dim);font-size:11px;line-height:1.5;word-break:break-all}
+.dw-api{display:flex;flex-direction:column;gap:1px}
+.dw-api code{align-self:flex-start}
+.dw-api + .dw-api{margin-top:7px}
 details.src{margin-top:12px;font-size:13px}
 details.src summary{cursor:pointer;color:var(--dim)}
 details.src pre{background:#f7f8f6;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
@@ -855,65 +877,56 @@ ${body}
     var d = document.getElementById('fad-drawer');
     if (d) d.classList.remove('open');
   }
-  function rowHtml(k, vals){
-    if (!vals || !vals.length) return '';
-    return '<div class="dw-row"><span class="dw-k">' + esc2(k) + '</span><span class="dw-v">' +
-      vals.map(function(v){ return '<code>' + esc2(v) + '</code>'; }).join(' ') + '</span></div>';
+  function codeHtml(vals){
+    return (vals || []).map(function(v){ return '<code>' + esc2(v) + '</code>'; }).join(' ');
+  }
+  function itemHtml(k, v){
+    if (!v) return '';
+    return '<li><span class="dw-k">' + esc2(k) + '</span><span class="dw-v">' + v + '</span></li>';
   }
   /** 接口逐条带上证据出处：同一条接口在 evidence 里是什么方法、哪一行 */
-  function apiRowHtml(b, ev){
-    var apis = (b && b.api) || [];
-    if (!apis.length) return '';
-    var html = apis.map(function(a){
+  function apiHtml(b, ev){
+    return ((b && b.api) || []).map(function(a){
       var hit = null;
       if (ev && ev.routes){
         var mm = String(a).match(/^([A-Z]+)\\s+(\\/\\S*)$/);
         if (mm) hit = ev.routes.filter(function(r){ return r.method === mm[1] && r.path === mm[2]; })[0];
       }
-      var tail = hit ? '<span class="dw-src">' + esc2(hit.file) + ':' + esc2(hit.line) + '</span>'
-        : '<span class="dw-src dim">' + (ev ? '证据里没有' : '未接入证据包') + '</span>';
+      var tail = hit ? '<span class="dw-src">' + esc2(hit.file) + ':' + esc2(hit.line) + '</span>' : '';
       return '<div class="dw-api"><code>' + esc2(a) + '</code>' + tail + '</div>';
     }).join('');
-    return '<div class="dw-row"><span class="dw-k">接口</span><span class="dw-v">' + html + '</span></div>';
   }
-  /** 只认这一个节点自己的绑定，不汇总同类 */
+  /** 关键函数：绑定里写了文件行就直接用，只写函数名就去证据包按同名 handler 反查 */
+  function funcHtml(b, ev){
+    return ((b && b.func) || []).map(function(f){
+      var name = String(f), where = '';
+      var at = name.lastIndexOf(' @ ');
+      if (at > 0){ where = name.slice(at + 3).trim(); name = name.slice(0, at).trim(); }
+      else if (ev && ev.handlers){
+        var hit = ev.handlers.filter(function(h){ return h.name === f; })[0];
+        if (hit) where = hit.file + ':' + hit.line;
+      }
+      return '<div class="dw-api"><code>' + esc2(name) + '</code>' + (where ? '<span class="dw-src">' + esc2(where) + '</span>' : '') + '</div>';
+    }).join('');
+  }
+  /** 只认这一个节点自己的绑定，不汇总同类；抽屉正文只有一列 */
   function drawerForNode(pane, g){
     var data = bindData(pane) || {};
     var binds = data.bindings || {};
     var ev = data.evidence;
-    var id = mmdId(g);
-    var b = binds[id] || {};
+    var b = binds[mmdId(g)] || {};
     var label = nodeLabel(g);
-    var rows = apiRowHtml(b, ev) + rowHtml('表', b.table) + rowHtml('技术栈', b.stack) + rowHtml('关键函数', b.func);
-    var html = [];
-    if (rows){
-      html.push('<div class="dw-sec"><h4>这个形状用了什么</h4><div class="dw-node"><b>' + esc2(label) + '</b>' + rows + '</div></div>');
-    } else {
-      html.push('<div class="dw-sec"><h4>这个形状</h4><div class="dw-node"><b>' + esc2(label) + '</b>' +
-        '<div class="dw-row"><span class="dw-k">绑定</span><span class="dw-v dim">未登记</span></div></div>' +
-        '<div class="dw-none"><b>这个形状没交代，属于不合格产物。</b><br/>在 <code>' + esc2(pane.getAttribute('data-class')) + '</code> 对应的 .mmd 里补一行：<br/><code>%% @bind ' +
-        esc2(id) + ' api="POST /path" table="表名" stack="框架" func="函数名 @ 文件:行"</code></div></div>');
-    }
-    // 函数定位：绑定里没写文件行，就从证据包里按同名 handler 反查，不猜
-    var funcs = (b.func || []).slice();
-    var picked = [];
-    funcs.forEach(function(f){
-      var at = String(f).lastIndexOf(' @ ');
-      if (at > 0) picked.push({ name: String(f).slice(0, at).trim(), where: String(f).slice(at + 3).trim() });
-      else if (ev && ev.handlers){
-        var hit = ev.handlers.filter(function(h){ return h.name === f; })[0];
-        picked.push({ name: f, where: hit ? hit.file + ':' + hit.line : '' });
-      } else picked.push({ name: f, where: '' });
-    });
-    if (picked.length){
-      html.push('<div class="dw-sec"><h4>函数位置</h4>' + picked.map(function(p){
-        return '<div class="dw-route"><span class="dw-m">fn</span><span><code>' + esc2(p.name) + '</code></span>' +
-          '<span class="dw-src">' + (p.where ? esc2(p.where) : '未标注位置') + '</span></div>';
-      }).join('') + '</div>');
-    }
+    var items = [
+      itemHtml('接口', apiHtml(b, ev)),
+      itemHtml('表', codeHtml(b.table)),
+      itemHtml('技术栈', codeHtml(b.stack)),
+      itemHtml('关键函数', funcHtml(b, ev)),
+      itemHtml('说明', codeHtml(b.none))
+    ].join('');
+    if (!items) items = '<li><span class="dw-k">绑定</span><span class="dw-v dw-none">未登记</span></li>';
     var d = ensureDrawer();
     document.getElementById('fad-drawer-title').textContent = label;
-    document.getElementById('fad-drawer-body').innerHTML = html.join('');
+    document.getElementById('fad-drawer-body').innerHTML = '<ul class="dw-list">' + items + '</ul>';
     d.classList.add('open');
   }
   /** 判断一个形状算不算交代清楚：和 validate 用同一套标准 */
@@ -1091,6 +1104,12 @@ ${body}
       var text = src ? (src.querySelector('pre') || src).textContent : '';
       navigator.clipboard.writeText(text).then(function(){ btn.textContent = '已复制'; setTimeout(function(){btn.textContent='复制 Mermaid';}, 1400); });
     }
+    if (act === 'focus'){
+      var focusUrl = new URL(window.location.href);
+      focusUrl.searchParams.set('focus', '1');
+      window.open(focusUrl.toString(), '_blank');
+      return;
+    }
     if (act === 'svg'){
       var cls = btn.getAttribute('data-class');
       var canvas = document.querySelector('[data-canvas="' + cls + '"]');
@@ -1100,7 +1119,13 @@ ${body}
       Array.prototype.slice.call(clone.querySelectorAll('.lg-hit, .lg-off')).forEach(function(n){
         n.classList.remove('lg-hit'); n.classList.remove('lg-off');
       });
-      var blob = new Blob([clone.outerHTML], {type:'image/svg+xml'});
+      // 导出的是独立 SVG 文件，浏览器按 XML 解析：HTML 序列化留下的 <br> 会报标签不匹配。
+      // 先去掉 foreignObject 里显式的 xmlns，让 XMLSerializer 统一补一次命名空间声明，避免重复属性。
+      Array.prototype.slice.call(clone.querySelectorAll('foreignObject [xmlns]')).forEach(function(n){
+        n.removeAttribute('xmlns');
+      });
+      var markup = new XMLSerializer().serializeToString(clone);
+      var blob = new Blob([markup], {type:'image/svg+xml;charset=utf-8'});
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = cls + '.svg'; a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);}, 2000);
@@ -1251,7 +1276,7 @@ const server = http.createServer(async (req, res) => {
             `未找到产物：${esc(rel)}<br/><a href="/">回到索引</a>（索引页列出本机所有产物根）`
           );
         }
-        return send(res, 200, renderFeature(node, cls, port));
+        return send(res, 200, renderFeature(node, cls, port, url.searchParams.get('focus') === '1'));
       }
 
       const sections = [];
