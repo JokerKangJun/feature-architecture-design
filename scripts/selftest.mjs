@@ -12,6 +12,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { graphModel, shapeIndex } from './lib-shapes.mjs';
 
@@ -54,9 +55,29 @@ function runNode(args, opts = {}) {
   return spawnSync(process.execPath, args, { encoding: 'utf8', ...opts });
 }
 
-function startServe(dir) {
+function freePort() {
   return new Promise((resolve, reject) => {
-    const proc = spawn(process.execPath, [path.join(SKILL, 'scripts', 'serve.mjs'), '--dir', dir, '--port', '0', '--ephemeral', '--no-adopt'], {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const port = srv.address().port;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+function waitForExit(proc, timeout = 4000) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { proc.off('exit', done); resolve(false); }, timeout);
+    function done() { clearTimeout(timer); resolve(true); }
+    proc.once('exit', done);
+  });
+}
+
+function startServe(dir, { host = '0.0.0.0', port = 0 } = {}) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [path.join(SKILL, 'scripts', 'serve.mjs'), '--dir', dir, '--port', String(port), '--host', host, '--ephemeral', '--no-adopt'], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let buf = '';
@@ -124,6 +145,21 @@ async function main() {
       `graph=${gNodes} 门禁=${idx.nodes.size} 预期=${expectNodes} 边=${g.edges.length}`
     );
   }
+  const stateGraph = graphModel(await fs.readFile(path.join(EXPECTED, 'state-transition.mmd'), 'utf8'));
+  const stateEdge = (from, to, label) => stateGraph.edges.find((e) => e.from === from && e.to === to && e.label === label);
+  check(
+    '状态图起止边与触发事件完整',
+    stateGraph.edges.length === 14 &&
+      Boolean(stateEdge('[*]', 'Pending', '订单支付 / 创建订单成功')) &&
+      Boolean(stateEdge('Closed', '[*]', '终态')) &&
+      Boolean(stateEdge('Refunded', '[*]', '终态')),
+    `边=${stateGraph.edges.length}，[*]→Pending、Closed/Refunded→[*] 均保留标签`
+  );
+  check(
+    '状态图节点数与门禁一致',
+    Object.keys(stateGraph.nodes).length === shapeIndex(await fs.readFile(path.join(EXPECTED, 'state-transition.mmd'), 'utf8')).nodes.size,
+    `graph=${Object.keys(stateGraph.nodes).length}`
+  );
   const shopGraph = graphModel(await fs.readFile(path.join(EXPECTED, 'program-flowchart.mmd'), 'utf8'));
   const hasEdge = (a, b, label) => shopGraph.edges.some((e) => e.from === a && e.to === b && (!label || e.label.includes(label)));
   check(
@@ -471,6 +507,26 @@ async function main() {
   check('未绑形状必须 FAIL', v5.status !== 0 && v5out.includes('形状绑定'), (v5out.match(/FAIL\s+形状绑定[^\n]*/) || ['没拦住'])[0].trim().slice(0, 60));
   await fs.rm(badDir, { recursive: true, force: true });
 
+  // 5b. host 覆盖必须是行为测试：回环实例收到全网卡请求时，不能静默复用。
+  //     随机端口 + ephemeral，只操作本次启动的进程，不碰用户的持久服务账本。
+  const swapPort = await freePort();
+  const loopback = await startServe(D, { host: '127.0.0.1', port: swapPort });
+  let replacement = null;
+  let swapOk = false;
+  let swapDetail = '';
+  try {
+    const before = await (await fetch(`http://127.0.0.1:${swapPort}/api/index.json`)).json();
+    replacement = await startServe(D, { host: '0.0.0.0', port: swapPort });
+    const after = await (await fetch(`http://127.0.0.1:${swapPort}/api/index.json`)).json();
+    const oldExited = await waitForExit(loopback.proc);
+    swapOk = before.host === '127.0.0.1' && after.host === '0.0.0.0' && after.pid === replacement.proc.pid && oldExited;
+    swapDetail = `host ${before.host}→${after.host}，旧进程退出=${oldExited}，端口=${swapPort}`;
+  } finally {
+    loopback.proc.kill('SIGTERM');
+    if (replacement) replacement.proc.kill('SIGTERM');
+  }
+  check('监听范围盖不住时替换旧实例', swapOk, swapDetail);
+
   // 6. 起服务并抓页面
   const { proc, port, log } = await startServe(D);
   const base = `http://127.0.0.1:${port}`;
@@ -550,13 +606,6 @@ async function main() {
     startLog.includes('局域网') && /http:\/\/(?:\d{1,3}\.){3}\d{1,3}:/.test(startLog),
     '起服务把链接发给同事的用法还在'
   );
-  const serveSrc = await fs.readFile(path.join(SKILL, 'scripts', 'serve.mjs'), 'utf8');
-  check(
-    'host 覆盖判断未退化',
-    /function hostCovers/.test(serveSrc) && /hostCovers\(pr\.host/.test(serveSrc),
-    '换绑请求不会被回环实例静默复用'
-  );
-
   const classes = ['program-flowchart', 'state-transition-diagram', 'architecture', 'user-flow'];
   const idMap = {
     'program-flowchart': 'mmd-program-flowchart',

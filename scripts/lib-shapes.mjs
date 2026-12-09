@@ -189,15 +189,21 @@ function tokenizeArrows(s) {
 function parseEdges(line, kind) {
   let s = String(line).replace(/%%.*$/, '').trim();
   if (!s) return [];
-  let tailLabel = '';
-  const cm = s.match(/^(.*?)\s*:\s*([^:]+)$/);
-  if (cm && kind === 'state' && !/[\[\(\{]/.test(cm[1])) {
-    tailLabel = cm[2].trim();
-    s = cm[1].trim();
-  }
   // -- 条件 --> 统一成 -->|条件|
   s = s.replace(/--\s+([^>]+?)\s+-->/g, (_, t) => `-->|${t.trim()}|`);
   const parts = tokenizeArrows(s);
+  // 状态图尾标签只从最后一个箭头后的节点段剥离。
+  // 不能对整行做括号判断：[*] --> Pending: 创建订单 的左半段含 [，
+  // 旧实现因此把整行当 tokenize 失败，起点/终态边全部丢失。
+  let tailLabel = '';
+  if (kind === 'state' && parts.length && parts[parts.length - 1].t === 'node') {
+    const last = parts.length - 1;
+    const cm = parts[last].v.match(/^(.*?)\s*:\s*([^:]+)$/);
+    if (cm && (cm[1].trim() === '[*]' || !/[\[\(\{]/.test(cm[1]))) {
+      tailLabel = cm[2].trim();
+      parts[last] = { t: 'node', v: cm[1].trim() };
+    }
+  }
   const edges = [];
   for (let i = 0; i + 2 < parts.length; i += 2) {
     const a = parts[i], ar = parts[i + 1], b = parts[i + 2];
