@@ -1734,6 +1734,13 @@ if (args.open) openBrowser(`${base}/`);
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     console.log('\n已停止。');
-    server.close(() => process.exit(0));
+    // 优雅关闭已有连接；Node 18 的 keep-alive 连接可能让 close 回调迟迟不来，
+    // 换绑时这会留下“端口已替换、旧进程仍存活”的半成品状态，故加硬超时。
+    const forceExit = setTimeout(() => process.exit(0), 1000);
+    forceExit.unref();
+    server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
   });
 }
