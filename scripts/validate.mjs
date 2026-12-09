@@ -4,6 +4,7 @@
  * 只做离线可判定的检查；真正的渲染校验在浏览器里跑（渲染失败会红字）。
  *
  * 用法：node validate.mjs --dir docs/spec-arch/<slug>         # 功能或产品均可
+ *       node validate.mjs --dir ... --strict                  # 缺 @note 也从 WARN 升为 FAIL（交付门禁）
  * 退出码：0 = 通过（可能有警告）；1 = 有硬伤
  */
 
@@ -12,10 +13,11 @@ import path from 'node:path';
 import { shapeIndex, bindGaps } from './lib-shapes.mjs';
 
 function parseArgs(argv) {
-  const out = { dir: '', root: '' };
+  const out = { dir: '', root: '', strict: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dir') out.dir = argv[++i];
     if (argv[i] === '--root') out.root = argv[++i];
+    if (argv[i] === '--strict') out.strict = true;
   }
   return out;
 }
@@ -203,7 +205,9 @@ const md = await read(mdPath);
   }
   if (dangling.length) fail('形状绑定', `@bind 指向图里没有的形状：${[...new Set(dangling)].join('、')}`);
   if (missingNotes.length) {
-    warn('形状说明', `${missingNotes.length}/${totalShapes} 个形状缺 @note，抽屉会少了“这一步做什么”：${missingNotes.slice(0, 10).join('、')}${missingNotes.length > 10 ? ' 等' : ''}`);
+    const msg = `${missingNotes.length}/${totalShapes} 个形状缺 @note，抽屉会少了“这一步做什么”：${missingNotes.slice(0, 10).join('、')}${missingNotes.length > 10 ? ' 等' : ''}`;
+    if (args.strict) fail('形状说明', msg + '（--strict 已启用，视为硬伤）');
+    else warn('形状说明', msg);
   } else if (totalShapes) {
     ok('形状说明', `${totalShapes} 个形状都有 @note`);
   }

@@ -3,7 +3,7 @@
  * 本地规格-架构渲染网关（产品 / 功能两层）
  *
  * 用法：
- *   node serve.mjs --dir <产物根目录> [--port 0] [--host 127.0.0.1] [--open]
+ *   node serve.mjs --dir <产物根目录> [--port 0] [--host 0.0.0.0] [--open]
  *
  * 路由：
  *   /                                          产物索引（产品 → 功能）
@@ -39,7 +39,7 @@ const CLASSES = [
 const CLASS_IDS = new Set(CLASSES.map((c) => c.id));
 
 function parseArgs(argv) {
-  const out = { dirs: [], port: null, host: '127.0.0.1', open: false, force: false, killOld: false, ephemeral: false };
+  const out = { dirs: [], port: null, host: '0.0.0.0', open: false, force: false, killOld: false, ephemeral: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dir') out.dirs.push(argv[++i]);
@@ -59,7 +59,7 @@ function parseArgs(argv) {
   --roots <a,b>  同上，逗号分隔
   --port <N>     指定端口；--port 0 表示纯随机（自检用）
                  不传则默认复用上次的端口，端口还活着就沿用，不新起进程
-  --host <IP>    默认 127.0.0.1；0.0.0.0 会额外打印局域网地址
+  --host <IP>    默认 0.0.0.0，局域网内可直接访问；只本机用 127.0.0.1
   --open         启动后用浏览器打开
   --force        忽略已在运行的实例，强制新起一个
   --kill-old     先关掉同目录的旧实例，再接管它的端口
@@ -480,7 +480,26 @@ function legendHtml(classId, src) {
   return `<div class="legend"><span class="lg-h">图例 <span class="dim">· 静态展示；开「交互模式」后点图中任意一个形状，查它调的接口、表与函数</span></span>${cells}</div>`;
 }
 
-function renderFeature(node, activeClass, port) {
+/** 单页视图：只留产物本身；图只渲染 SVG，文档只留正文与目录，渲染沿用 pageShell 里的脚本。 */
+function renderFocus(node, activeClass) {
+  const c = CLASSES.find((x) => x.id === activeClass);
+  const src = node.artifacts[activeClass];
+  const focusBody = !src
+    ? '<div class="missing">该产物不存在</div>'
+    : c.kind === 'diagram'
+    ? `<pre class="mermaid" id="mmd-${activeClass}">${esc(src)}</pre>`
+    : `<div class="doc-layout"><article class="doc" id="doc-${activeClass}"></article>
+       <aside class="toc" id="toc-${activeClass}"></aside></div>
+       <script type="application/json" id="md-${activeClass}">${JSON.stringify(src).replace(/<\/script/gi, '<\\/script')}</script>`;
+  return pageShell({
+    title: `${node.title} · ${c ? c.label : '规格架构'}`,
+    view: 'focus',
+    body: `<div class="focus-wrap">${focusBody}</div>`
+  });
+}
+
+function renderFeature(node, activeClass, port, focus = false) {
+  if (focus) return renderFocus(node, activeClass);
   const [modeText, modeColor, modeBg] = badgeMode(node.manifest.mode);
   const tabs = [...CLASSES]
     .map((c) => {
@@ -519,6 +538,7 @@ function renderFeature(node, activeClass, port) {
             <span class="ub-chip" data-unbound="${c.id}" hidden></span>
             <button class="btn" data-act="copy" data-target="src-${c.id}">复制 Mermaid</button>
             <button class="btn" data-act="svg" data-class="${c.id}">下载 SVG</button>
+            <button class="btn" data-act="focus" data-class="${c.id}">在新标签页中单独打开</button>
             <button class="btn" data-act="mode" data-class="${c.id}" aria-pressed="false">交互模式</button>
           </div>
           <div class="canvas" data-canvas="${c.id}"><pre class="mermaid" id="mmd-${c.id}">${esc(src)}</pre></div>
@@ -532,7 +552,7 @@ function renderFeature(node, activeClass, port) {
           <details class="src" id="src-${c.id}"><summary>查看 Mermaid 源码</summary><pre>${esc(src)}</pre></details>
         </section>`
       : `<section class="pane" data-class="${c.id}">
-          <div class="pane-h"><h2>${esc(c.label)}</h2><span class="dim mono">${esc(c.file)}</span></div>
+          <div class="pane-h"><h2>${esc(c.label)}</h2><span class="dim mono">${esc(c.file)}</span><div class="spacer"></div><button class="btn" data-act="focus" data-class="${c.id}">在新标签页中单独打开</button></div>
           <div class="doc-layout">
             <article class="doc" id="doc-${c.id}"></article>
             <aside class="toc" id="toc-${c.id}"><div class="toc-h">目录</div></aside>
@@ -612,9 +632,9 @@ function renderFeature(node, activeClass, port) {
   });
 }
 
-function pageShell({ title, body }) {
+function pageShell({ title, body, view = 'all' }) {
   return `<!doctype html>
-<html lang="zh-CN"><head>
+<html lang="zh-CN" data-view="${esc(view)}"><head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${esc(title)}</title>
@@ -679,7 +699,7 @@ h3.sub-h{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var
 .na-box{color:#4a4456;background:#f8f6fa;border:1px solid #e6e0ec;border-radius:8px;padding:12px 14px;font-size:13px}
 .btn{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:7px;border:1px solid var(--line);background:#fff;color:#3c444c;cursor:pointer}
 .btn:hover{background:#f4f5f3}
-.canvas{overflow-x:auto;border:1px dashed var(--line);border-radius:10px;padding:18px;background:
+.canvas{border:1px dashed var(--line);border-radius:10px;padding:18px;background:
   linear-gradient(0deg,rgba(0,0,0,.02) 1px,transparent 1px) 0 0/24px 24px,
   linear-gradient(90deg,rgba(0,0,0,.02) 1px,transparent 1px) 0 0/24px 24px,#fff;text-align:center}
 .canvas svg{max-width:100%;height:auto}
@@ -705,6 +725,19 @@ svg .lg-off{opacity:.15}
 .drawer-h h3{margin:0;font-size:14px;font-weight:650}
 .drawer-x{margin-left:auto;border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:var(--dim);padding:0 2px}
 .drawer-x:hover{color:var(--fg)}
+/* 内容区一律不出现内滚动条：整页随浏览器滚，图要完整看得见，不能被截断在框里。
+   这里显式写死，是给以后改 CSS 的人立的规矩——别再给 .canvas 加 max-height 或 overflow-x，
+   改个属性名绕过断言不等于没回归。
+   overflow 放开后 SVG 会按自身像素宽渲染，必须再把宽度按容器钳住，否则整页被撑出横向滚动条。 */
+html[data-view="all"] .canvas{max-height:none;overflow:visible}
+html[data-view="all"] .canvas svg{max-width:100%;width:100%;height:auto}
+html[data-view="all"] .side{max-height:none;overflow:visible}
+/* 单页视图：只展示产物本身，宽度 61.8% 水平居中，没有导航、侧栏与操作按钮 */
+html[data-view="focus"] body{background:#fff}
+html[data-view="focus"] .focus-wrap{width:61.8%;margin:4vh auto}
+html[data-view="focus"] .focus-wrap pre.mermaid{margin:0}
+html[data-view="focus"] .focus-wrap svg{display:block;width:100%;height:auto}
+html[data-view="focus"] .focus-wrap .doc{max-width:none}
 .drawer-b{overflow:auto;padding:4px 0 28px}
 .dw-sec{padding:12px 18px 4px}
 .dw-sec h4{margin:6px 0 9px;font-size:11.5px;letter-spacing:.4px;color:var(--dim);font-weight:600}
@@ -1307,6 +1340,12 @@ ${body}
     if (!btn) return;
     var act = btn.getAttribute('data-act');
     if (act === 'drawer-close'){ closeDrawer(); return; }
+    if (act === 'focus'){
+      var focusUrl = new URL(window.location.href);
+      focusUrl.searchParams.set('focus', '1');
+      window.open(focusUrl.toString(), '_blank');
+      return;
+    }
     if (act === 'mode'){
       var cls = btn.getAttribute('data-class');
       var paneM = document.querySelector('.pane[data-class="' + cls + '"]');
@@ -1337,7 +1376,13 @@ ${body}
       Array.prototype.slice.call(clone.querySelectorAll('.lg-hit, .lg-off')).forEach(function(n){
         n.classList.remove('lg-hit'); n.classList.remove('lg-off');
       });
-      var blob = new Blob([clone.outerHTML], {type:'image/svg+xml'});
+      // 导出的是独立 SVG 文件，浏览器按 XML 解析：HTML 序列化留下的 <br> 会报标签不匹配。
+      // 先去掉 foreignObject 里显式的 xmlns，让 XMLSerializer 统一补一次命名空间声明，避免重复属性。
+      Array.prototype.slice.call(clone.querySelectorAll('foreignObject [xmlns]')).forEach(function(n){
+        n.removeAttribute('xmlns');
+      });
+      var markup = new XMLSerializer().serializeToString(clone);
+      var blob = new Blob([markup], {type:'image/svg+xml;charset=utf-8'});
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = cls + '.svg'; a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);}, 2000);
@@ -1422,7 +1467,8 @@ const server = http.createServer(async (req, res) => {
       return send(
         res,
         200,
-        JSON.stringify({ root: ROOT, pid: process.pid, roots: slim, nodes: flat, features: flat }, (k, v) => (k === 'manifest' ? undefined : v), 2),
+        // host 必须上报：别的进程要靠它判断「这个端口上的实例监听的是不是我要的地址」
+        JSON.stringify({ root: ROOT, pid: process.pid, host: args.host, roots: slim, nodes: flat, features: flat }, (k, v) => (k === 'manifest' ? undefined : v), 2),
         'application/json; charset=utf-8'
       );
     }
@@ -1438,8 +1484,8 @@ const server = http.createServer(async (req, res) => {
       ACTIVE_ROOT = rootDir;
       ACTIVE_QS = rootDir === ROOT ? '' : `&root=${wantRoot}`;
 
-      // 旧的 "?class=all" 全览链接：跳到程序流程图，别让外部引用失效
-      if (cls === 'all') {
+      // 旧链接兼容：全览与已下线的「技术实现链路图」都跳到程序流程图，别让外部引用失效
+      if (cls === 'all' || cls === 'tech-pipeline') {
         const rel = resolveRel(slug, parent);
         return redirect(res, `/?class=program-flowchart${rel ? `&feature=${encodeURIComponent(rel)}${ACTIVE_QS}` : ''}`);
       }
@@ -1487,7 +1533,7 @@ const server = http.createServer(async (req, res) => {
             `未找到产物：${esc(rel)}<br/><a href="/">回到索引</a>（索引页列出本机所有产物根）`
           );
         }
-        return send(res, 200, renderFeature(node, cls, port));
+        return send(res, 200, renderFeature(node, cls, port, url.searchParams.get('focus') === '1'));
       }
 
       const sections = [];
@@ -1601,7 +1647,8 @@ async function probe(port) {
     if (!r.ok) return { mine: false, busy: true };
     const j = await r.json();
     if (Array.isArray(j?.nodes) && typeof j?.root === 'string') {
-      return { mine: true, root: j.root, pid: j.pid, roots: (j.roots || []).map((x) => x.dir), busy: true };
+      // host 一并取回：没有 host 字段的旧实例一律按回环算（它当时候印的就是 127.0.0.1 链接）
+      return { mine: true, root: j.root, pid: j.pid, host: typeof j?.host === 'string' ? j.host : '127.0.0.1', roots: (j.roots || []).map((x) => x.dir), busy: true };
     }
     return { mine: false, busy: true };
   } catch {
@@ -1618,6 +1665,11 @@ function isOurService(pr) {
   return ours.every((d) => pr.roots.includes(d));
 }
 
+/** 实例监听范围是否覆盖本次请求：全网卡覆盖一切，其余地址只覆盖自身 */
+function hostCovers(running, want) {
+  return running === '0.0.0.0' || running === want;
+}
+
 const global = loadGlobal();
 let prevPort = null;
 
@@ -1628,6 +1680,7 @@ function announceReuse(port, pid, startedAt) {
   for (const d of ROOTS.values()) console.log(`    · ${d}`);
   if (pid) console.log(`  进程        PID ${pid}（${startedAt || '启动时间未知'}）`);
   console.log(`  索引        ${base0}/`);
+  for (const ip of lanAddresses()) console.log(`  局域网      http://${ip}:${port}/`);
   console.log('\n  没有新起进程，也没占用新端口。要重启请加 --force 或 --kill-old。\n');
   if (args.open) exec(`open "${base0}/"`);
   process.exit(0);
@@ -1636,7 +1689,7 @@ function announceReuse(port, pid, startedAt) {
 if (global && !args.force && !args.killOld && (args.port === null || args.port === global.port)) {
   if (alive(global.pid) || true) {
     const pr = await probe(global.port);
-    if (isOurService(pr)) announceReuse(global.port, pr.pid, global.startedAt);
+    if (isOurService(pr) && hostCovers(pr.host || '127.0.0.1', args.host)) announceReuse(global.port, pr.pid, global.startedAt);
     prevPort = global.port;
   }
 }
@@ -1673,10 +1726,19 @@ else {
 
 let actualPort = null;
 for (const p of [...new Set(candidates)]) {
-  // 端口被占但占它的正是我们这套根（记录文件丢了）→ 直接复用
+  // 端口被占但占它的正是我们这套根 → 监听范围覆盖本次请求就直接复用；
+  // 盖不住（比如旧版回环实例）就静默替换它，保证端口上的一定按本次请求监听
   if (!args.force && p !== 0) {
     const pr = await probe(p);
-    if (isOurService(pr)) announceReuse(p, pr.pid, '之前启动');
+    if (isOurService(pr)) {
+      if (hostCovers(pr.host || '127.0.0.1', args.host)) announceReuse(p, pr.pid, '之前启动');
+      if (pr.pid) {
+        try {
+          process.kill(pr.pid, 'SIGTERM');
+          await new Promise((r) => setTimeout(r, 700));
+        } catch {}
+      }
+    }
   }
   const got = await tryListen(p);
   if (got !== null) {
