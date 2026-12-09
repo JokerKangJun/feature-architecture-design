@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { graphModel, shapeIndex } from './lib-shapes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.resolve(__dirname, '..');
@@ -104,6 +105,49 @@ async function main() {
   const passLine = (String(t.stdout).match(/# pass (\d+)/) || [])[1];
   const failLine = (String(t.stdout).match(/# fail (\d+)/) || [])[1];
   check('样例单测全绿', t.status === 0, `${passLine || '?'} 通过 / ${failLine || '?'} 失败`);
+
+  // 1b. 图模型 fixture：抽屉用的 graphModel 必须和门禁 shapeIndex 认出同一批形状。
+  //     #2 review 撤 Approve 的根因：旧浏览器解析器漏 10 个节点、吞掉整条否决分支。
+  const graphFixtures = [
+    ['产品级流程图', path.join(EXPECTED, 'program-flowchart.mmd'), 27],
+    ['order-pay 流程图', path.join(EXPECTED, 'features', 'order-pay', 'program-flowchart.mmd'), 42],
+    ['fulfillment 流程图', path.join(EXPECTED, 'features', 'fulfillment', 'program-flowchart.mmd'), 35],
+  ];
+  for (const [label, file, expectNodes] of graphFixtures) {
+    const src = await fs.readFile(file, 'utf8');
+    const g = graphModel(src);
+    const idx = shapeIndex(src);
+    const gNodes = Object.keys(g.nodes).length;
+    check(
+      `${label}：图模型与门禁节点数一致`,
+      gNodes === idx.nodes.size && gNodes === expectNodes,
+      `graph=${gNodes} 门禁=${idx.nodes.size} 预期=${expectNodes} 边=${g.edges.length}`
+    );
+  }
+  const shopGraph = graphModel(await fs.readFile(path.join(EXPECTED, 'program-flowchart.mmd'), 'utf8'));
+  const hasEdge = (a, b, label) => shopGraph.edges.some((e) => e.from === a && e.to === b && (!label || e.label.includes(label)));
+  check(
+    '链式否定分支未被吞掉',
+    hasEdge('C', 'C1', '否') && hasEdge('C1', 'Z1') && hasEdge('D2', 'Z2') && hasEdge('E3', 'Z3'),
+    'C→C1(否)→Z1、D2→Z2、E3→Z3 都在'
+  );
+  check(
+    '多跳上的中间节点都进了图',
+    ['C1', 'Z1', 'D2', 'Z2', 'E3', 'Z3', 'H1', 'Z4', 'M1', 'Z5'].every((id) => id in shopGraph.nodes),
+    '旧实现漏的 10 个节点全部识别'
+  );
+  const hyphenGraph = graphModel('flowchart TD\n  pre-check{检查?} ---> next_node[下一步]\n');
+  check(
+    '连字符 id 与 ---> 箭头',
+    'pre-check' in hyphenGraph.nodes && hyphenGraph.edges.some((e) => e.from === 'pre-check' && e.to === 'next_node'),
+    '门禁认、抽屉也认'
+  );
+  const sgGraph = graphModel('flowchart TD\n  subgraph 阶段一[阶段一 · 下单]\n    A[甲] --> B[乙]\n  end\n');
+  check(
+    'subgraph 标题写法可识别',
+    Object.keys(sgGraph.groups).length === 1 && sgGraph.groupOf['A'],
+    '不再只认 subgraph id[标题]'
+  );
 
   // 2. scaffold：产品 + 两个功能
   const s1 = runNode([path.join(SKILL, 'scripts', 'scaffold.mjs'), '--dir', D, '--slug', 'shop', '--title', '商城交易', '--mode', 'product']);
@@ -408,6 +452,22 @@ async function main() {
   await fs.rm(noteDir, { recursive: true, force: true });
   await fs.rm(fwdDir, { recursive: true, force: true });
 
+  // --strict 必须覆盖 @note 之外的核心 WARN：虚构接口（反幻觉）默认 WARN、门禁 FAIL
+  const ghostApiDir = await copyExport('.ghost-api');
+  await editFile(ghostApiDir, 'program-flowchart.mmd', (s) =>
+    s + '\n%% @bind Z1 api="POST /api/does-not-exist" table="t" stack="s" func="f @ x:1"\n'
+  );
+  const ga1 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', ghostApiDir]);
+  const ga1out = plainOut(ga1.stdout);
+  const ga2 = runNode([path.join(SKILL, 'scripts', 'validate.mjs'), '--dir', ghostApiDir, '--strict']);
+  const ga2out = plainOut(ga2.stdout);
+  check(
+    '--strict 覆盖反幻觉接口 WARN',
+    ga1.status === 0 && /WARN\s+图例绑定/.test(ga1out) && ga2.status !== 0 && /FAIL\s+图例绑定/.test(ga2out),
+    '默认 WARN，--strict 升 FAIL（不再只 gate @note）'
+  );
+  await fs.rm(ghostApiDir, { recursive: true, force: true });
+
   check('未绑形状必须 FAIL', v5.status !== 0 && v5out.includes('形状绑定'), (v5out.match(/FAIL\s+形状绑定[^\n]*/) || ['没拦住'])[0].trim().slice(0, 60));
   await fs.rm(badDir, { recursive: true, force: true });
 
@@ -451,7 +511,7 @@ async function main() {
     '长文本不撑破布局',
     flow.html.includes('overflow-wrap:anywhere') &&
       /\.side\{[^}]*min-width:0/.test(flow.html) &&
-      /html\[data-view="all"\]\s+\.canvas\{[^}]*overflow:visible/.test(flow.html) &&
+      /html\[data-view="single"\]\s+\.canvas\{[^}]*overflow:visible/.test(flow.html) &&
       !/\.canvas\{[^}]*overflow-x/.test(flow.html),
     '路径/函数名换行，整页随浏览器滚而不是画布自己滚'
   );

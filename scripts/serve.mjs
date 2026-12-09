@@ -26,6 +26,17 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { createHash } from 'node:crypto';
+// 图源码的单一事实来源：门禁、抽屉、fixture 共用这一份解析，不再在浏览器里各解一遍
+import { graphModel, parseMarks } from './lib-shapes.mjs';
+
+/** 跨平台打开浏览器：macOS / Linux(xdg-open) / Windows(start)，失败不抛未捕获异常 */
+function openBrowser(url) {
+  const q = `"${url}"`;
+  const cmd = process.platform === 'darwin' ? `open ${q}`
+    : process.platform === 'win32' ? `cmd /c start "" ${q}`
+    : `xdg-open ${q}`;
+  exec(cmd, (err) => { if (err) console.error(`  自动打开浏览器失败，请手动访问 ${url}`); });
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_DIR = path.resolve(__dirname, '..', 'assets');
@@ -223,42 +234,17 @@ async function loadEvidence(dir) {
 }
 
 /**
- * 解析图里的绑定注释：%% @bind <节点id> api="POST /orders" table="orders" stack="Express 4"
- * 一条可以有多个 api/table/stack，也允许拆成多条写同一个节点。
+ * @bind / @note 的解析统一走 lib-shapes.parseMarks（门禁同一套），
+ * 避免页面与体检对同一份注释有两种正则边界（行首/缩进）。
+ * 这里只把 Map 转成浏览器侧习惯的普通对象。
  */
-function parseBindings(src) {
-  const out = {};
-  const lineRe = /^[ \t]*%%\s*@bind\s+([A-Za-z0-9_.:-]+)\s+(.+?)\s*$/gm;
-  let m;
-  while ((m = lineRe.exec(String(src || '')))) {
-    const id = m[1];
-    const slot = (out[id] = out[id] || {});
-    const kvRe = /([A-Za-z_][\w-]*)\s*=\s*"([^"]*)"/g;
-    let k;
-    while ((k = kvRe.exec(m[2]))) {
-      const key = k[1];
-      const val = k[2].trim();
-      if (!key || !val) continue;
-      slot[key] = slot[key] || [];
-      if (!slot[key].includes(val)) slot[key].push(val);
-    }
-  }
-  return out;
-}
-
-/**
- * 解析步骤说明：%% @note <节点id> "这一步做什么、产出什么"
- * 说明是抽屉解释这一步职责的唯一来源；validate 会检查缺失、悬空与重复。
- */
-function parseNotes(src) {
-  const out = {};
-  const re = /^[ \t]*%%\s*@note\s+([A-Za-z0-9_.:-]+)\s+(.+?)\s*$/gm;
-  let m;
-  while ((m = re.exec(String(src || '')))) {
-    const text = m[2].replace(/^["'「]|["'」]$/g, '').trim();
-    if (text) out[m[1]] = text;
-  }
-  return out;
+function marksOf(src) {
+  const { binds, notes } = parseMarks(src);
+  const bindings = {};
+  for (const [id, kv] of binds) bindings[id] = kv;
+  const noteObj = {};
+  for (const [id, text] of notes) noteObj[id] = text;
+  return { bindings, notes: noteObj };
 }
 
 function badgeMode(mode) {
@@ -480,6 +466,18 @@ function legendHtml(classId, src) {
   return `<div class="legend"><span class="lg-h">图例 <span class="dim">· 静态展示；开「交互模式」后点图中任意一个形状，查它调的接口、表与函数</span></span>${cells}</div>`;
 }
 
+/** 单页视图里的图数据：与全量页同源（lib-shapes），保证抽屉在新标签页里照样能解释。 */
+function focusBindJson(activeClass, src, node) {
+  const marks = marksOf(src);
+  return `<script type="application/json" id="bind-${activeClass}">${JSON.stringify({
+    mode: (node.manifest && node.manifest.mode) || 'forward',
+    bindings: marks.bindings,
+    notes: marks.notes,
+    evidence: node.evidence || null,
+    graph: graphModel(src),
+  }).replace(/<\/script/gi, '<\\/script')}</script>`;
+}
+
 /** 单页视图：只留产物本身；图只渲染 SVG，文档只留正文与目录，渲染沿用 pageShell 里的脚本。 */
 function renderFocus(node, activeClass) {
   const c = CLASSES.find((x) => x.id === activeClass);
@@ -487,7 +485,8 @@ function renderFocus(node, activeClass) {
   const focusBody = !src
     ? '<div class="missing">该产物不存在</div>'
     : c.kind === 'diagram'
-    ? `<pre class="mermaid" id="mmd-${activeClass}">${esc(src)}</pre>`
+    ? `<pre class="mermaid" id="mmd-${activeClass}">${esc(src)}</pre>
+       ${focusBindJson(activeClass, src, node)}`
     : `<div class="doc-layout"><article class="doc" id="doc-${activeClass}"></article>
        <aside class="toc" id="toc-${activeClass}"></aside></div>
        <script type="application/json" id="md-${activeClass}">${JSON.stringify(src).replace(/<\/script/gi, '<\\/script')}</script>`;
@@ -543,12 +542,17 @@ function renderFeature(node, activeClass, port, focus = false) {
           </div>
           <div class="canvas" data-canvas="${c.id}"><pre class="mermaid" id="mmd-${c.id}">${esc(src)}</pre></div>
           ${legendHtml(c.id, src)}
-          <script type="application/json" id="bind-${c.id}">${JSON.stringify({
-            mode: node.manifest.mode || 'forward',
-            bindings: parseBindings(src),
-            notes: parseNotes(src),
-            evidence: node.evidence || null,
-          }).replace(/<\/script/gi, '<\\/script')}</script>
+          <script type="application/json" id="bind-${c.id}">${JSON.stringify((() => {
+            const marks = marksOf(src);
+            return {
+              mode: node.manifest.mode || 'forward',
+              bindings: marks.bindings,
+              notes: marks.notes,
+              evidence: node.evidence || null,
+              // 服务端用 lib-shapes 算好的图结构，浏览器只读不算：单一事实来源
+              graph: graphModel(src),
+            };
+          })()).replace(/<\/script/gi, '<\\/script')}</script>
           <details class="src" id="src-${c.id}"><summary>查看 Mermaid 源码</summary><pre>${esc(src)}</pre></details>
         </section>`
       : `<section class="pane" data-class="${c.id}">
@@ -632,7 +636,7 @@ function renderFeature(node, activeClass, port, focus = false) {
   });
 }
 
-function pageShell({ title, body, view = 'all' }) {
+function pageShell({ title, body, view = 'single' }) {
   return `<!doctype html>
 <html lang="zh-CN" data-view="${esc(view)}"><head>
 <meta charset="utf-8"/>
@@ -729,9 +733,9 @@ svg .lg-off{opacity:.15}
    这里显式写死，是给以后改 CSS 的人立的规矩——别再给 .canvas 加 max-height 或 overflow-x，
    改个属性名绕过断言不等于没回归。
    overflow 放开后 SVG 会按自身像素宽渲染，必须再把宽度按容器钳住，否则整页被撑出横向滚动条。 */
-html[data-view="all"] .canvas{max-height:none;overflow:visible}
-html[data-view="all"] .canvas svg{max-width:100%;width:100%;height:auto}
-html[data-view="all"] .side{max-height:none;overflow:visible}
+html[data-view="single"] .canvas{max-height:none;overflow:visible}
+html[data-view="single"] .canvas svg{max-width:100%;width:100%;height:auto}
+html[data-view="single"] .side{max-height:none;overflow:visible}
 /* 单页视图：只展示产物本身，宽度 61.8% 水平居中，没有导航、侧栏与操作按钮 */
 html[data-view="focus"] body{background:#fff}
 html[data-view="focus"] .focus-wrap{width:61.8%;margin:4vh auto}
@@ -944,83 +948,15 @@ ${body}
     }).join('');
     return '<div class="dw-row"><span class="dw-k">接口</span><span class="dw-v">' + html + '</span></div>';
   }
-  /** 图里的源码：解释以源码为准，渲染结果只作兜底（mermaid 渲染会吃掉 pre，源码块还在） */
-  function mmdSource(pane){
-    var cls = pane.getAttribute('data-class');
-    var pre = document.querySelector('#src-' + cls + ' pre');
-    if (pre) return pre.textContent;
-    var raw = document.getElementById('mmd-' + cls);
-    return raw ? raw.textContent : '';
-  }
-  /** 单个端点：A[文本] / A(文本) / A{文本} / [*] */
-  function nodeRef(tok){
-    var t = String(tok || '').trim();
-    if (!t) return null;
-    if (t === '[*]') return { id: '[*]', text: '' };
-    var r = t.match(/^([A-Za-z0-9_.]+)\\s*(?:\\[+([^\\]]*)\\]*|\\(+([^)]*)\\)*|\\{+([^}]*)\\}|>([^\\]]*)\\])?$/);
-    if (!r) return null;
-    // 括号里的文字可能还裹着一层引号或方括号（A([文本])、B{"文本"}），一并剥掉
-    var text = String(r[2] || r[3] || r[4] || r[5] || '').trim();
-    text = text.replace(/^["']+|["']+$/g, '').replace(/^\\[+|\\]+$/g, '').replace(/^["']+|["']+$/g, '').trim();
-    text = text.replace(/<br\\s*\\/?>/gi, ' ').trim();
-    return { id: r[1], text: text };
-  }
-  /** 一条边：流程图 A[文本] -->|条件| B、A -- 条件 --> B，状态图 A --> B: 条件 */
-  function parseEdge(line){
-    // 流程图的另一种条件写法：B -- 普通开发者 --> C
-    var lm = line.match(/^([A-Za-z0-9_.]+)\\s*--\\s*(.+?)\\s*-->\\s*(.+)$/);
-    if (lm){
-      var la = nodeRef(lm[1]), lb = nodeRef(lm[3]);
-      if (la && lb) return { from: la.id, fromText: la.text, to: lb.id, toText: lb.text, label: lm[2].trim() };
-    }
-    var am = line.match(/<-->|->>|==>|-\\.->|-->|---|--o|--x/);
-    if (!am) return null;
-    var left = line.slice(0, am.index).trim();
-    var right = line.slice(am.index + am[0].length).trim();
-    var label = '';
-    var bm = right.match(/^\\|([^|]*)\\|/);
-    if (bm){ label = bm[1].trim(); right = right.slice(bm[0].length).trim(); }
-    var cm = right.match(/^([^:]*?)\\s*:\\s*([\\s\\S]+)$/);
-    if (!label && cm && !/[\\[\\(\\{]/.test(cm[1])){ label = cm[2].trim(); right = cm[1].trim(); }
-    var a = nodeRef(left), b = nodeRef(right);
-    if (!a || !b) return null;
-    return { from: a.id, fromText: a.text, to: b.id, toText: b.text, label: label };
-  }
   /**
-   * 从源码还原节点、分组与迁移条件。状态图的迁移边在渲染结果里没有起止信息，
-   * 只有源码能稳定给出「谁在什么条件下到谁」；抽屉的解释全部基于这份结构，不猜。
+   * 图结构只读服务端内嵌的 JSON（lib-shapes.graphModel 算好），浏览器端不再解析源码。
+   * 门禁、抽屉、fixture 用同一份解析，杜绝"门禁 27 个形状、抽屉 17 个"的分裂。
    */
-  function graphOf(src){
-    var nodes = {}, groups = {}, groupOf = {}, edges = [];
-    var stack = [], inNote = false;
-    function decl(id, text){
-      if (!id || id === '[*]') return;
-      if (!nodes[id] || nodes[id] === id) nodes[id] = text || id;
-      if (stack.length && !groupOf[id]) groupOf[id] = stack[stack.length - 1];
-    }
-    String(src || '').split(/\\r?\\n/).forEach(function(raw){
-      var line = String(raw).replace(/%%.*$/, '').trim();
-      if (!line) return;
-      if (inNote){ if (/^end\\s+note$/i.test(line)) inNote = false; return; }
-      if (/^note\\b/i.test(line)){ inNote = true; return; }
-      if (/^(stateDiagram(-v2)?|flowchart|graph)\\b/i.test(line)) return;
-      if (/^(direction|classDef|class|style|linkStyle|click|accTitle|accDescr|title)\\b/i.test(line)) return;
-      // 复合状态的 } 与子图的 end 都要出栈，否则后面顶层节点会被算进上一组
-      if (/^end$/i.test(line) || /^\\}$/.test(line)){ stack.pop(); return; }
-      var comp = line.match(/^state\\s+"([^"]*)"\\s+as\\s+([A-Za-z0-9_.]+)\\s*\\{$/);
-      if (comp){ groups[comp[2]] = comp[1]; stack.push(comp[2]); return; }
-      comp = line.match(/^state\\s+([A-Za-z0-9_.]+)\\s*\\{$/);
-      if (comp){ groups[comp[1]] = comp[1]; stack.push(comp[1]); return; }
-      var sg = line.match(/^subgraph\\s+([A-Za-z0-9_.]+)\\s*(?:\\[\\s*"?([^"\\]]*)"?\\s*\\])?$/i);
-      if (sg){ groups[sg[1]] = sg[2] || sg[1]; stack.push(sg[1]); return; }
-      var dec = line.match(/^state\\s+"([^"]*)"\\s+as\\s+([A-Za-z0-9_.]+)$/);
-      if (dec){ decl(dec[2], dec[1]); return; }
-      var e = parseEdge(line);
-      if (e){ decl(e.from, e.fromText); decl(e.to, e.toText); edges.push(e); return; }
-      var solo = nodeRef(line);
-      if (solo) decl(solo.id, solo.text);
-    });
-    return { nodes: nodes, groups: groups, groupOf: groupOf, edges: edges };
+  function graphOf(pane){
+    var d = bindData(pane) || {};
+    var g = d.graph;
+    if (g && typeof g === 'object') return g;
+    return { nodes: {}, groups: {}, groupOf: {}, edges: [] };
   }
   /** 用入边/出边拼一句人话：从哪来、什么条件走向哪、是不是起终点 */
   function readAloud(prev, next, nameOf, stepWord, note){
@@ -1093,7 +1029,7 @@ ${body}
       return;
     }
 
-    var gsrc = graphOf(mmdSource(pane));
+    var gsrc = graphOf(pane);
     /** 节点显示名：源码里的文字 > 渲染出来的文字 > id；英文 id 有中文说明时补个括号 */
     var nameOf = function(nid){
       var raw = (gsrc.nodes[nid] && gsrc.nodes[nid] !== nid) ? gsrc.nodes[nid] : '';
@@ -1107,10 +1043,18 @@ ${body}
       return raw;
     };
 
-    // 状态机的黑色起止点：mermaid 合成出来的标记，不是业务状态，说清它连到哪即可
+    // 状态机的黑色起止点：mermaid 合成的标记，不是业务状态，说清它连到哪即可。
+    // 优先看 mermaid 渲染出的 state-start / state-end 类（公开 DOM 语义），
+    // id 后缀正则只作兼容兜底——不再把解释绑死在 mermaid 内部 id 约定上。
+    var gCls = ' ' + (g.getAttribute('class') || '') + ' ';
     var mark = id.match(/^(.*)_(start|end)$/);
-    if (isState && mark){
-      var scope = mark[1], isStart = mark[2] === 'start';
+    var startHit = /state-start/.test(gCls) || (mark && mark[2] === 'start');
+    var endHit = /state-end/.test(gCls) || (mark && mark[2] === 'end');
+    if (isState && (startHit || endHit)){
+      var isStart = !!startHit;
+      // scope 优先从 mermaid 的复合状态组 id 取，取不到就退回 id 正则的分组名
+      var grp = g.closest && g.closest('g.stateGroup');
+      var scope = (grp && mmdId(grp)) || (mark ? mark[1] : '');
       var all = gsrc.edges.filter(function(e){
         if (isStart) return e.from === '[*]' && e.to !== '[*]';
         return e.to === '[*]' && e.from !== '[*]';
@@ -1682,7 +1626,7 @@ function announceReuse(port, pid, startedAt) {
   console.log(`  索引        ${base0}/`);
   for (const ip of lanAddresses()) console.log(`  局域网      http://${ip}:${port}/`);
   console.log('\n  没有新起进程，也没占用新端口。要重启请加 --force 或 --kill-old。\n');
-  if (args.open) exec(`open "${base0}/"`);
+  if (args.open) openBrowser(`${base0}/`);
   process.exit(0);
 }
 
@@ -1785,7 +1729,7 @@ for (const n of nodes.slice(0, 10)) {
 if (nodes.length > 10) console.log(`  … 其余 ${nodes.length - 10} 个见索引页`);
 console.log('');
 
-if (args.open) exec(`open "${base}/"`);
+if (args.open) openBrowser(`${base}/`);
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {

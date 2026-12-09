@@ -206,8 +206,7 @@ const md = await read(mdPath);
   if (dangling.length) fail('形状绑定', `@bind 指向图里没有的形状：${[...new Set(dangling)].join('、')}`);
   if (missingNotes.length) {
     const msg = `${missingNotes.length}/${totalShapes} 个形状缺 @note，抽屉会少了“这一步做什么”：${missingNotes.slice(0, 10).join('、')}${missingNotes.length > 10 ? ' 等' : ''}`;
-    if (args.strict) fail('形状说明', msg + '（--strict 已启用，视为硬伤）');
-    else warn('形状说明', msg);
+    warn('形状说明', msg); // --strict 在输出段统一把所有 WARN 升为 FAIL
   } else if (totalShapes) {
     ok('形状说明', `${totalShapes} 个形状都有 @note`);
   }
@@ -342,6 +341,17 @@ if (kind === 'product') {
       }
     }
     if (orphans.length) warn('功能归属', `parent 与产品 slug 不一致：${orphans.join('、')}`);
+  }
+}
+
+// --strict：交付门禁。所有 WARN 一律升为 FAIL（含缺 @note、反幻觉接口找不到、
+// 图小节不足等），不再只 gate @note 一项，避免"核心项压根没进门禁"的两张皮。
+if (args.strict) {
+  for (const r of results) {
+    if (r.level === 'WARN') {
+      r.level = 'FAIL';
+      if (!/（--strict/.test(r.msg)) r.msg += '（--strict：警告升为硬伤）';
+    }
   }
 }
 
