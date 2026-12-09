@@ -66,6 +66,23 @@ function freePort() {
   });
 }
 
+async function fetchJsonReady(url, accept = () => true, attempts = 30) {
+  let lastError;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        if (accept(json)) return json;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`等待 JSON 接口就绪失败：${url}${lastError ? `（${lastError.message}）` : ''}`);
+}
+
 function waitForExit(proc, timeout = 4000) {
   if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
   return new Promise((resolve) => {
@@ -515,9 +532,12 @@ async function main() {
   let swapOk = false;
   let swapDetail = '';
   try {
-    const before = await (await fetch(`http://127.0.0.1:${swapPort}/api/index.json`)).json();
+    const before = await fetchJsonReady(`http://127.0.0.1:${swapPort}/api/index.json`);
     replacement = await startServe(D, { host: '0.0.0.0', port: swapPort });
-    const after = await (await fetch(`http://127.0.0.1:${swapPort}/api/index.json`)).json();
+    const after = await fetchJsonReady(
+      `http://127.0.0.1:${swapPort}/api/index.json`,
+      (json) => json.host === '0.0.0.0' && json.pid === replacement.proc.pid
+    );
     const oldExited = await waitForExit(loopback.proc);
     swapOk = before.host === '127.0.0.1' && after.host === '0.0.0.0' && after.pid === replacement.proc.pid && oldExited;
     swapDetail = `host ${before.host}→${after.host}，旧进程退出=${oldExited}，端口=${swapPort}`;
