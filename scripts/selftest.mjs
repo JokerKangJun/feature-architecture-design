@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
+import { get as httpGet } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { graphModel, shapeIndex } from './lib-shapes.mjs';
 
@@ -66,15 +67,29 @@ function freePort() {
   });
 }
 
+function getJsonOnce(url) {
+  return new Promise((resolve, reject) => {
+    // agent:false：换绑会关闭旧实例，绝不能复用旧连接池里的 keep-alive 套接字。
+    const req = httpGet(url, { agent: false }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error(`HTTP ${res.statusCode}`));
+        try { resolve(JSON.parse(body)); } catch (err) { reject(err); }
+      });
+    });
+    req.setTimeout(1000, () => req.destroy(new Error('请求超时')));
+    req.on('error', reject);
+  });
+}
+
 async function fetchJsonReady(url, accept = () => true, attempts = 30) {
   let lastError;
   for (let i = 0; i < attempts; i++) {
     try {
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (accept(json)) return json;
-      }
+      const json = await getJsonOnce(url);
+      if (accept(json)) return json;
     } catch (err) {
       lastError = err;
     }
